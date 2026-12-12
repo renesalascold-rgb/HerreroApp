@@ -10,7 +10,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
@@ -50,10 +60,24 @@ class Capturas {
         return Design(did, t.name, g.members, g.panels, hardware = g.hardware, templateId = t.id, templateProfileId = p.id, params = t.defaults())
     }
 
-    private fun shot(name: String, content: @Composable () -> Unit) =
-        paparazzi.snapshot(name) { HerreroTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } } }
+    /** Lo que da la Activity en la app real (selectores de archivos, NavHost). */
+    @Composable
+    private fun Host(content: @Composable () -> Unit) {
+        val registry = remember {
+            object : ActivityResultRegistryOwner {
+                override val activityResultRegistry = object : ActivityResultRegistry() {
+                    override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {}
+                }
+            }
+        }
+        val vm = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
+        CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry, LocalViewModelStoreOwner provides vm) { content() }
+    }
 
-    @Test fun inicio() = paparazzi.snapshot("01_inicio") { HerreroRoot(store) }
+    private fun shot(name: String, content: @Composable () -> Unit) =
+        paparazzi.snapshot(name) { Host { HerreroTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } } } }
+
+    @Test fun inicio() = paparazzi.snapshot("01_inicio") { Host { HerreroRoot(store) } }
     @Test fun plantillas() = shot("02_plantillas") { TemplatesScreen(store) {} }
     @Test fun configurar() = shot("03_configurar") { TemplateConfigScreen(store, "carro_herramientas", {}, {}) }
     @Test fun editorPlano() = shot("04_editor_plano") { EditorScreen(store, "d1", {}, {}) }

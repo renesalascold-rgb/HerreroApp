@@ -79,10 +79,12 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - name: Generar capturas
+        continue-on-error: true
         env:
           CAPTURAS: "1"
         run: chmod +x gradlew && ./gradlew recordPaparazziDebug --tests '*Capturas*' --stacktrace
       - name: Subir a la rama capturas
+        if: always()
         run: |
           cd app/src/test/snapshots/images
           git init -q -b capturas
