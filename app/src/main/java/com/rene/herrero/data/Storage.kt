@@ -41,6 +41,11 @@ class AppStore private constructor(context: Context) {
     val designs = mutableStateListOf<Design>()
     val settings = mutableStateOf(Settings())
 
+    /** Versión nueva disponible (se revisa al abrir la app). */
+    val update = mutableStateOf<Updater.Release?>(null)
+    /** Ya se revisó en esta sesión. */
+    var updateChecked = false
+
     init {
         settings.value = runCatching { readSettings(JSONObject(settingsFile.readText())) }.getOrDefault(Settings())
         val loaded = dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
@@ -67,6 +72,42 @@ class AppStore private constructor(context: Context) {
     fun delete(id: String) {
         designs.removeAll { it.id == id }
         File(dir, "$id.json").delete()
+    }
+
+    /** Todos los proyectos y ajustes en un solo JSON para respaldar. */
+    fun exportAll(): JSONObject = JSONObject().apply {
+        put("app", "HerreroApp")
+        put("format", 1)
+        put("exportedAt", System.currentTimeMillis())
+        put("settings", writeSettings(settings.value))
+        put("designs", JSONArray().apply { designs.forEach { put(writeDesign(it)) } })
+    }
+
+    /**
+     * Agrega los proyectos de un respaldo. Los que ya existen (mismo id) se reemplazan.
+     * Regresa cuántos proyectos se importaron.
+     */
+    fun importAll(o: JSONObject): Int {
+        val arr = o.optJSONArray("designs") ?: error("El archivo no es un respaldo de HerreroApp")
+        var count = 0
+        for (i in 0 until arr.length()) {
+            val d = runCatching { readDesign(arr.getJSONObject(i)) }.getOrNull() ?: continue
+            save(d.copy(updatedAt = d.updatedAt))
+            count++
+        }
+        o.optJSONObject("settings")?.let { so ->
+            val imported = runCatching { readSettings(so) }.getOrNull()
+            if (imported != null) {
+                updateSettings { cur ->
+                    cur.copy(
+                        barPrices = imported.barPrices + cur.barPrices,
+                        panelPrices = imported.panelPrices + cur.panelPrices,
+                        customProfiles = cur.customProfiles + imported.customProfiles.filter { p -> cur.customProfiles.none { it.id == p.id } },
+                    )
+                }
+            }
+        }
+        return count
     }
 
     fun updateSettings(transform: (Settings) -> Settings) {

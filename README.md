@@ -11,8 +11,13 @@ App Android para diseñar muebles y estructuras de herrería minimalista y hacer
 - **Guía de soldadura**: seguridad, electrodo vs microalambre, amperajes, técnica, armado a escuadra, diseño minimalista, acabado y glosario.
 - **Asistente de ajuste**: punto de partida de electrodo, amperaje o voltaje según tu proceso (electrodo, microalambre sin gas, MIG con gas) y el grosor del perfil.
 
-## Compilar
+## Instalar y actualizar
 
-Cada push a `main` compila el APK con GitHub Actions. Descárgalo en **Actions → último run → Artifacts → HerreroApp-debug-apk**.
+Cada push a `main` compila la app y publica una versión nueva en **Releases** (`v1.0.N`) con el archivo `HerreroApp.apk`.
+La app revisa sola si hay versión nueva al abrirse y se actualiza desde **Inicio → ⚙ Ajustes y actualizaciones**.
+
+Todas las versiones se firman con la misma llave para poder instalar encima sin perder los proyectos.
+La llave no está en el repositorio: vive en los secretos del repo (`HERRERO_KEYSTORE_B64` y `HERRERO_KEYSTORE_PASSWORD`).
+Sin esos secretos el APK se compila con llave de prueba y no se publica versión.
 
 Stack: Kotlin + Jetpack Compose (Material 3). Los datos se guardan en archivos JSON dentro de la app.

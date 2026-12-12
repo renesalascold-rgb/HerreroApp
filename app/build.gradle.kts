@@ -12,14 +12,38 @@ android {
         applicationId = "com.rene.herrero"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // Cada compilación de GitHub Actions es una versión nueva (1.0.N)
+        val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionCode = run
+        versionName = "1.0.$run"
+    }
+
+    // Llave fija para que cada versión se instale encima de la anterior.
+    // La llave NO está en el repositorio: GitHub Actions la toma de los secretos
+    // HERRERO_KEYSTORE_B64 y HERRERO_KEYSTORE_PASSWORD.
+    val ksPath = System.getenv("HERRERO_KEYSTORE")
+    val ksPass = System.getenv("HERRERO_KEYSTORE_PASSWORD")
+    val hasKey = ksPath != null && ksPass != null && file(ksPath).exists()
+    signingConfigs {
+        if (hasKey) {
+            create("herrero") {
+                storeFile = file(ksPath!!)
+                storePassword = ksPass
+                keyAlias = "herrero"
+                keyPassword = ksPass
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("herrero") ?: signingConfigs.getByName("debug")
         }
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

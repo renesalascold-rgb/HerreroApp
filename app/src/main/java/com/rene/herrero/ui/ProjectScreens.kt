@@ -37,6 +37,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -78,6 +80,7 @@ fun ProjectsScreen(
     onTemplates: () -> Unit,
     onTemplate: (String) -> Unit,
     onGuide: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     var askNew by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Design?>(null) }
@@ -104,6 +107,9 @@ fun ProjectsScreen(
             item(key = "hero") {
                 Box(Modifier.fillMaxWidth().height(210.dp)) {
                     Illustration(R.drawable.ill_hero, Modifier.fillMaxSize(), fadeBottom = true, fadeLeft = true)
+                    IconButton(onClick = onSettings, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Ajustes y actualizaciones")
+                    }
                     Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp, end = 120.dp)) {
                         Text("HerreroApp", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
                         Text(
@@ -115,6 +121,23 @@ fun ProjectsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Tag("${store.designs.size} proyecto${if (store.designs.size == 1) "" else "s"}")
                             Tag("Guía de soldadura", Modifier.clickable(onClick = onGuide), MaterialTheme.colorScheme.primaryContainer)
+                        }
+                    }
+                }
+            }
+            store.update.value?.let { r ->
+                item(key = "update_banner") {
+                    Card(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clickable(onClick = onSettings),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    ) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("⬆", style = MaterialTheme.typography.headlineSmall)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Hay una versión nueva: ${r.versionName}", fontWeight = FontWeight.Bold)
+                                Text("Toca para descargarla e instalarla", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }

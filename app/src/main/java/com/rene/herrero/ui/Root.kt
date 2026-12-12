@@ -28,7 +28,7 @@ import com.rene.herrero.data.AppStore
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val prefixes: List<String>)
 
 private val tabs = listOf(
-    Tab("proyectos", "Proyectos", Icons.Filled.Home, listOf("proyectos")),
+    Tab("proyectos", "Proyectos", Icons.Filled.Home, listOf("proyectos", "ajustes")),
     Tab("plantillas", "Plantillas", Icons.Filled.Build, listOf("plantilla")),
     Tab("materiales", "Materiales", Icons.Filled.ShoppingCart, listOf("materiales")),
     Tab("guia", "Guía", Icons.Filled.Info, listOf("guia", "ajuste")),
@@ -38,6 +38,15 @@ private val tabs = listOf(
 fun HerreroRoot(store: AppStore) {
     MaterialTheme(colorScheme = HerreroColors, shapes = HerreroShapes) {
         val nav = rememberNavController()
+        val context = androidx.compose.ui.platform.LocalContext.current
+        // Revisa en silencio si hay versión nueva al abrir la app
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (!store.updateChecked) {
+                val r = com.rene.herrero.data.Updater.latest()
+                store.updateChecked = true
+                if (r != null && r.versionCode > com.rene.herrero.data.Updater.currentVersionCode(context)) store.update.value = r
+            }
+        }
         val entry by nav.currentBackStackEntryAsState()
         val current = entry?.destination?.route.orEmpty()
         val showBar = !current.startsWith("editor")
@@ -71,6 +80,7 @@ fun HerreroRoot(store: AppStore) {
                         onTemplates = { nav.navigate("plantillas") { launchSingleTop = true } },
                         onTemplate = { id -> nav.navigate("plantilla/$id") },
                         onGuide = { nav.navigate("guia") { launchSingleTop = true } },
+                        onSettings = { nav.navigate("ajustes") },
                     )
                 }
                 composable("plantillas") {
@@ -102,6 +112,7 @@ fun HerreroRoot(store: AppStore) {
                     GuideDetailScreen(it.arguments?.getString("id").orEmpty()) { nav.popBackStack() }
                 }
                 composable("ajuste") { AssistantScreen { nav.popBackStack() } }
+                composable("ajustes") { SettingsScreen(store) { nav.popBackStack() } }
             }
         }
     }

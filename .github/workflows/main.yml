@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,14 +27,42 @@ jobs:
       - name: Permisos de gradlew
         run: chmod +x gradlew
 
+      # La llave de firma vive en los secretos del repositorio, nunca en el código
+      - name: Preparar llave de firma
+        env:
+          KEYSTORE_B64: ${{ secrets.HERRERO_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/herrero.keystore"
+            echo "HERRERO_KEYSTORE=$RUNNER_TEMP/herrero.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Sin llave de firma: el APK se firma con llave de prueba y no se publica versión."
+          fi
+
       - name: Pruebas unitarias
         run: ./gradlew test --stacktrace
 
-      - name: Compilar APK debug
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Compilar APK
+        env:
+          HERRERO_KEYSTORE_PASSWORD: ${{ secrets.HERRERO_KEYSTORE_PASSWORD }}
+        run: ./gradlew assembleRelease --stacktrace
 
-      - name: Subir APK
+      - name: Preparar APK
+        run: cp app/build/outputs/apk/release/app-release.apk HerreroApp.apk
+
+      - name: Subir APK (artefacto)
         uses: actions/upload-artifact@v4
         with:
-          name: HerreroApp-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: HerreroApp-apk
+          path: HerreroApp.apk
+
+      # Cada push a main publica una versión que la app puede descargar sola
+      - name: Publicar versión
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.HERRERO_KEYSTORE != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: HerreroApp 1.0.${{ github.run_number }}
+          body: ${{ github.event.head_commit.message }}
+          files: HerreroApp.apk
+          make_latest: true
