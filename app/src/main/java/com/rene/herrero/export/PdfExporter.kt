@@ -13,6 +13,9 @@ import com.rene.herrero.ui.Camera
 import com.rene.herrero.ui.PlanRenderer
 import com.rene.herrero.ui.PlanStyle
 import com.rene.herrero.ui.PlanView
+import com.rene.herrero.ui.TubeColors
+import com.rene.herrero.ui.TubeRenderer
+import com.rene.herrero.ui.TubeStyle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -129,45 +132,41 @@ object PdfExporter {
                     M, y, body,
                 )
                 y += 14f
-                c.drawText("CANT.", M, y, small); c.drawText("LARGO", M + 50f, y, small)
-                c.drawText("CORTE", M + 120f, y, small); c.drawText("PIEZAS", M + 190f, y, small)
+                c.drawText("CANT.", M + 22f, y, small); c.drawText("LARGO", M + 70f, y, small)
+                c.drawText("CORTE", M + 135f, y, small); c.drawText("PIEZAS", M + 200f, y, small)
                 y += 4f
                 c.drawLine(M, y, W - M, y, line)
                 y += 11f
                 for (g in pr.groups) {
                     ensure(14f)
-                    c.drawText("${g.qty} ×", M, y, body)
-                    c.drawText("${fmt(g.length)} mm", M + 50f, y, body)
-                    c.drawText(g.anglesLabel, M + 120f, y, body)
+                    fillP.color = TubeColors.of(g.colorIndex)
+                    c.drawRect(M, y - 9f, M + 16f, y + 3f, fillP)
+                    c.drawText(g.label, M + 8f - h2.measureText(g.label) / 2 * 0.75f, y, body)
+                    c.drawText("${g.qty} ×", M + 22f, y, body)
+                    c.drawText("${fmt(g.length)} mm", M + 70f, y, body)
+                    c.drawText(g.anglesLabel, M + 135f, y, body)
                     var names = g.names.distinct().joinToString(", ")
-                    val maxW = W - M - (M + 190f)
+                    val maxW = W - M - (M + 200f)
                     while (names.length > 3 && body.measureText(names) > maxW) names = names.dropLast(4) + "…"
-                    c.drawText(names, M + 190f, y, body)
+                    c.drawText(names, M + 200f, y, body)
                     y += 13f
                 }
                 y += 4f
-                // Acomodo en tramos
+                // Tubos dibujados con cada pieza
+                val cuts = design.members.associate { it.id to (it.cutA to it.cutB) }
+                val tst = TubeStyle.print(0.75f)
                 pr.bars.forEachIndexed { i, bar ->
-                    ensure(26f)
-                    val bx = M + 60f
-                    val bw = W - M - bx - 70f
-                    c.drawText("Tramo ${i + 1}", M, y + 9f, small)
-                    var x = bx
-                    val k = bw / bar.stock.toFloat()
-                    fillP.color = 0xFFEEEEEE.toInt()
-                    c.drawRect(bx, y, bx + bw, y + 12f, fillP)
-                    bar.pieces.forEachIndexed { j, p ->
-                        val pw = (p * k).toFloat()
-                        fillP.color = if (j % 2 == 0) 0xFFFFC08A.toInt() else 0xFFE8D2B0.toInt()
-                        c.drawRect(x, y, x + pw, y + 12f, fillP)
-                        c.drawRect(x, y, x + pw, y + 12f, line)
-                        val label = fmt(p)
-                        if (small.measureText(label) < pw - 2) c.drawText(label, x + (pw - small.measureText(label)) / 2, y + 9f, small)
-                        x += pw + (bar.kerf * k).toFloat()
-                    }
-                    c.drawRect(bx, y, bx + bw, y + 12f, line)
-                    c.drawText("sobra ${fmt(bar.leftover)}", bx + bw + 6f, y + 9f, small)
-                    y += 18f
+                    ensure(34f)
+                    c.drawText("Tubo ${i + 1}", M, y + 16f, small)
+                    TubeRenderer.drawTube(
+                        c, M + 50f, y, W - 2 * M - 50f, 30f, pr.profile, bar,
+                        colorOf = { id -> TubeColors.of(report.groupOf[id]?.colorIndex ?: 0) },
+                        labelOf = { id -> report.groupOf[id]?.label ?: "" },
+                        cutsOf = { id -> cuts[id] ?: (90 to 90) },
+                        selectedId = null,
+                        st = tst,
+                    )
+                    y += 34f
                 }
                 if (pr.oversize.isNotEmpty()) {
                     ensure(14f)

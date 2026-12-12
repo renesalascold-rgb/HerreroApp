@@ -5,7 +5,12 @@ package com.rene.herrero.ui
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -158,6 +163,7 @@ private fun ProfileCard(pr: ProfileReport) {
             if (pr.pricePerBar > 0) Text("≈ ${money(pr.cost)}", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth()) {
+                Text("", Modifier.width(34.dp))
                 Text("Cant.", Modifier.width(48.dp), style = MaterialTheme.typography.labelMedium)
                 Text("Largo", Modifier.width(76.dp), style = MaterialTheme.typography.labelMedium)
                 Text("Corte", Modifier.width(70.dp), style = MaterialTheme.typography.labelMedium)
@@ -166,6 +172,10 @@ private fun ProfileCard(pr: ProfileReport) {
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             pr.groups.forEach { g ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+                    Box(
+                        Modifier.padding(end = 8.dp).size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(TubeColors.of(g.colorIndex))),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(g.label, color = Color(0xFF111111), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge) }
                     Text("${g.qty} ×", Modifier.width(48.dp), fontWeight = FontWeight.Bold)
                     Text("${fmt(g.length)} mm", Modifier.width(76.dp), fontWeight = FontWeight.SemiBold)
                     Text(g.anglesLabel, Modifier.width(70.dp))
@@ -188,50 +198,13 @@ private fun ProfileCard(pr: ProfileReport) {
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            Text("Cómo cortar cada tramo", style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(4.dp))
-            pr.bars.forEachIndexed { i, bar -> BarDiagram(i + 1, bar) }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Mira cómo cortar cada tubo, dibujado pieza por pieza, en la pestaña Tubos.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
 
-private val segmentColors = listOf(Color(0xFFFF7A1A), Color(0xFFD9A066), Color(0xFF9AA4AE), Color(0xFFE0B080))
-
-@Composable
-private fun BarDiagram(index: Int, bar: BarLayout) {
-    val density = LocalDensity.current.density
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(
-            "Tramo $index · sobra ${fmt(bar.leftover)} mm",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Canvas(Modifier.fillMaxWidth().height(26.dp)) {
-            val w = size.width
-            val h = size.height
-            val k = w / bar.stock.toFloat()
-            drawRect(Color(0xFF333333), Offset.Zero, Size(w, h))
-            var x = 0f
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFF111111.toInt()
-                textSize = 11f * density
-                textAlign = Paint.Align.CENTER
-                isFakeBoldText = true
-            }
-            bar.pieces.forEachIndexed { i, p ->
-                val pw = (p * k).toFloat()
-                drawRect(segmentColors[i % segmentColors.size], Offset(x, 0f), Size(pw, h))
-                val label = fmt(p)
-                if (paint.measureText(label) < pw - 4) {
-                    drawIntoCanvas { it.nativeCanvas.drawText(label, x + pw / 2, h / 2 + 4f * density, paint) }
-                }
-                x += pw
-                // Grosor del disco
-                val kw = (bar.kerf * k).toFloat().coerceAtLeast(1f)
-                drawRect(Color.Black, Offset(x, 0f), Size(kw, h))
-                x += kw
-            }
-        }
-    }
-}

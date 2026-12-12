@@ -18,6 +18,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.text.style.TextOverflow
+import com.rene.herrero.R
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,35 +60,45 @@ import com.rene.herrero.guide.WeldSettings
 @Composable
 fun GuideScreen(onSection: (String) -> Unit, onAssistant: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Guía de soldadura") }, windowInsets = WindowInsets(0.dp))
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        TopAppBar(title = { Text("Guía de soldadura", fontWeight = FontWeight.Bold) }, windowInsets = WindowInsets(0.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(170.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
+            item(key = "assistant", span = { GridItemSpan(maxLineSpan) }) {
                 Card(
                     Modifier.fillMaxWidth().clickable(onClick = onAssistant),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("🎛️", style = MaterialTheme.typography.headlineMedium)
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text("Asistente de ajuste", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Electrodo, amperaje o voltaje según tu máquina y el grosor del perfil.")
+                    Box(Modifier.fillMaxWidth().height(150.dp)) {
+                        Illustration(R.drawable.ill_guia_ajuste, Modifier.fillMaxSize(), fadeLeft = true)
+                        Column(Modifier.align(Alignment.CenterStart).padding(16.dp).fillMaxWidth(0.62f)) {
+                            Text("Asistente de ajuste", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Electrodo, amperaje o voltaje según tu soldadora y el grosor del perfil.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Tag("Abrir", color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                         }
                     }
                 }
             }
             items(GuideContent.sections, key = { it.id }) { s ->
                 Card(Modifier.fillMaxWidth().clickable { onSection(s.id) }) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(s.emoji, style = MaterialTheme.typography.headlineSmall)
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(s.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(s.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                    Illustration(guideImage(s.id), Modifier.fillMaxWidth().aspectRatio(1.8f))
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Text(s.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            s.summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -105,8 +123,12 @@ fun GuideDetailScreen(id: String, onBack: () -> Unit) {
         if (s == null) {
             Text("Sección no encontrada", Modifier.padding(16.dp)); return@Column
         }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            s.blocks.forEach { BlockView(it) }
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Illustration(guideImage(s.id), Modifier.fillMaxWidth().height(190.dp), fadeBottom = true)
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Text(s.summary, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                s.blocks.forEach { BlockView(it) }
+            }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -186,6 +208,10 @@ fun AssistantScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         BackBar("Asistente de ajuste", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            Illustration(
+                R.drawable.ill_guia_ajuste,
+                Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(16.dp)),
+            )
             SectionTitle("¿Con qué sueldas?")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Process.values().forEach { p ->

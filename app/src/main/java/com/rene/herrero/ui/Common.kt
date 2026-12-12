@@ -3,6 +3,15 @@
 package com.rene.herrero.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.fillMaxSize
+import com.rene.herrero.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,6 +76,58 @@ val HerreroColors = darkColorScheme(
     outlineVariant = Color(0xFF3A3A3A),
     error = Color(0xFFFF6B6B),
 )
+
+val HerreroShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
+/** Ilustración de cada tema de la guía (dibujadas en art/illustrations.py). */
+fun guideImage(id: String): Int = when (id) {
+    "seguridad" -> R.drawable.ill_guia_seguridad
+    "procesos" -> R.drawable.ill_guia_procesos
+    "electrodos" -> R.drawable.ill_guia_electrodos
+    "tecnica" -> R.drawable.ill_guia_tecnica
+    "armado" -> R.drawable.ill_guia_armado
+    "minimalista" -> R.drawable.ill_guia_minimalista
+    "acabado" -> R.drawable.ill_guia_acabado
+    "herramientas" -> R.drawable.ill_guia_herramientas
+    "glosario" -> R.drawable.ill_guia_glosario
+    else -> R.drawable.ill_guia_ajuste
+}
+
+/** Imagen recortada con un degradado que se funde con el fondo (abajo o a la izquierda). */
+@Composable
+fun Illustration(res: Int, modifier: Modifier = Modifier, fadeBottom: Boolean = false, fadeLeft: Boolean = false) {
+    Box(modifier) {
+        Image(
+            painter = painterResource(res),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        val bg = MaterialTheme.colorScheme.background
+        if (fadeBottom) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to bg)))
+        }
+        if (fadeLeft) {
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg.copy(alpha = 0.92f), 0.55f to Color.Transparent)))
+        }
+    }
+}
+
+/** Etiqueta redonda pequeña. */
+@Composable
+fun Tag(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        modifier = modifier.background(color, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
 
 /** Campo numérico que no pelea con lo que el usuario va escribiendo. */
 @Composable

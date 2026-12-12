@@ -66,6 +66,38 @@ class CutListTest {
     }
 }
 
+class TubesTest {
+    private fun profile(id: String) = ProfileCatalog.base.first { it.id == id }
+
+    @Test
+    fun lettersGoPastZ() {
+        assertEquals("A", groupLetter(0))
+        assertEquals("Z", groupLetter(25))
+        assertEquals("AA", groupLetter(26))
+        assertEquals("AB", groupLetter(27))
+    }
+
+    @Test
+    fun everyMemberLandsInExactlyOneTube() {
+        val t = Templates.byId("librero")!!
+        val g = t.generate(t.defaults(), profile(t.defaultProfileId))
+        val d = Design("x", "Librero", g.members, g.panels)
+        val r = CutListCalculator.compute(d, { profile(it) }, { 0.0 }, emptyMap())
+        val placed = r.profiles.flatMap { p -> p.bars.flatMap { it.ids } }
+        assertEquals(d.members.map { it.id }.sorted(), placed.sorted())
+        // Cada barra tiene grupo con letra, y las letras no se repiten entre grupos
+        assertTrue(d.members.all { r.groupOf[it.id]?.label?.isNotEmpty() == true })
+        val labels = r.profiles.flatMap { p -> p.groups.map { it.label } }
+        assertEquals(labels.size, labels.toSet().size)
+        // Lo que se usa más lo que sobra más los discos = tubos comprados
+        for (p in r.profiles) for (b in p.bars) {
+            assertEquals(b.ids.size, b.pieces.size)
+            assertTrue(b.used <= b.stock + b.kerf + 1e-6)
+        }
+        assertTrue(r.usage > 0.5 && r.usage <= 1.0)
+    }
+}
+
 class TemplatesTest {
     private fun profile(id: String) = ProfileCatalog.base.first { it.id == id }
 

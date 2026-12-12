@@ -19,6 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import com.rene.herrero.R
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -65,54 +72,114 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun ProjectsScreen(store: AppStore, onOpen: (String) -> Unit, onTemplates: () -> Unit) {
+fun ProjectsScreen(
+    store: AppStore,
+    onOpen: (String) -> Unit,
+    onTemplates: () -> Unit,
+    onTemplate: (String) -> Unit,
+    onGuide: () -> Unit,
+) {
     var askNew by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Design?>(null) }
     val profileOf = { id: String -> store.profile(id) }
+    val quick = remember {
+        listOf("mesa_comedor", "banco", "librero", "base_cama", "escritorio", "perchero").mapNotNull { id ->
+            Templates.byId(id)?.let { t ->
+                val g = t.generate(t.defaults(), store.profile(t.defaultProfileId))
+                t to Design("q_" + t.id, t.name, g.members, emptyList())
+            }
+        }
+    }
+    fun newBlank() {
+        val d = Design(newId("d"), "Proyecto en blanco")
+        store.save(d); onOpen(d.id)
+    }
+
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { Text("HerreroApp", fontWeight = FontWeight.Bold) },
-                windowInsets = WindowInsets(0.dp),
-            )
-            if (store.designs.isEmpty()) {
-                Column(
-                    Modifier.fillMaxSize().padding(24.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "hero") {
+                Box(Modifier.fillMaxWidth().height(210.dp)) {
+                    Illustration(R.drawable.ill_hero, Modifier.fillMaxSize(), fadeBottom = true, fadeLeft = true)
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp, end = 120.dp)) {
+                        Text("HerreroApp", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
+                        Text(
+                            "Diseña, corta y suelda tus propios muebles",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Tag("${store.designs.size} proyecto${if (store.designs.size == 1) "" else "s"}")
+                            Tag("Guía de soldadura", Modifier.clickable(onClick = onGuide), MaterialTheme.colorScheme.primaryContainer)
+                        }
+                    }
+                }
+            }
+            item(key = "quick_title") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Empieza con una plantilla", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onTemplates) { Text("Ver todas") }
+                }
+            }
+            item(key = "quick") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("🔥", style = MaterialTheme.typography.displayMedium)
-                    Spacer(Modifier.height(12.dp))
-                    Text("Diseña tu primer mueble", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Empieza con una plantilla (mesa, banca, librero, base de cama…) y ajusta las medidas, o arma tu estructura barra por barra.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    Button(onClick = onTemplates, modifier = Modifier.fillMaxWidth()) { Text("Elegir plantilla") }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = {
-                        val d = Design(newId("d"), "Proyecto en blanco")
-                        store.save(d); onOpen(d.id)
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Empezar en blanco") }
+                    items(quick, key = { it.first.id }) { (t, d) ->
+                        Column(
+                            Modifier.width(132.dp).clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .clickable { onTemplate(t.id) },
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(96.dp).background(cardGradient())) {
+                                DesignThumb(d, profileOf, Modifier.fillMaxSize().padding(8.dp))
+                            }
+                            Text(
+                                t.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (store.designs.isEmpty()) {
+                item(key = "empty") {
+                    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Illustration(R.drawable.ill_empty, Modifier.fillMaxWidth().height(170.dp))
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Todavía no tienes proyectos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Elige una plantilla y ajusta las medidas, o arma tu estructura barra por barra. " +
+                                    "La app te dice cuántos tubos comprar y cómo cortarlos.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Button(onClick = onTemplates, modifier = Modifier.fillMaxWidth()) { Text("Elegir plantilla") }
+                            OutlinedButton(onClick = { newBlank() }, modifier = Modifier.fillMaxWidth()) { Text("Empezar en blanco") }
+                        }
+                    }
                 }
             } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(store.designs, key = { it.id }) { d ->
-                        ProjectCard(
-                            d, profileOf,
-                            onClick = { onOpen(d.id) },
-                            onDuplicate = {
-                                val copy = d.copy(id = newId("d"), name = d.name + " (copia)")
-                                store.save(copy)
-                            },
-                            onDelete = { toDelete = d },
-                        )
-                    }
+                item(key = "list_title") {
+                    Text(
+                        "Tus proyectos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 16.dp, top = 6.dp),
+                    )
+                }
+                items(store.designs, key = { it.id }) { d ->
+                    ProjectCard(
+                        d, profileOf,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        onClick = { onOpen(d.id) },
+                        onDuplicate = { store.save(d.copy(id = newId("d"), name = d.name + " (copia)")) },
+                        onDelete = { toDelete = d },
+                    )
                 }
             }
         }
@@ -132,13 +199,7 @@ fun ProjectsScreen(store: AppStore, onOpen: (String) -> Unit, onTemplates: () ->
             title = { Text("Nuevo proyecto") },
             text = { Text("¿Quieres partir de una plantilla con medidas editables o empezar con la estructura vacía?") },
             confirmButton = { TextButton(onClick = { askNew = false; onTemplates() }) { Text("Plantilla") } },
-            dismissButton = {
-                TextButton(onClick = {
-                    askNew = false
-                    val d = Design(newId("d"), "Proyecto en blanco")
-                    store.save(d); onOpen(d.id)
-                }) { Text("En blanco") }
-            },
+            dismissButton = { TextButton(onClick = { askNew = false; newBlank() }) { Text("En blanco") } },
         )
     }
     toDelete?.let { d ->
@@ -152,37 +213,43 @@ fun ProjectsScreen(store: AppStore, onOpen: (String) -> Unit, onTemplates: () ->
     }
 }
 
+/** Fondo de las miniaturas: carbón con un brillo naranja tenue. */
+@Composable
+fun cardGradient(): Brush = Brush.radialGradient(
+    0f to Color(0xFF3A2414),
+    1f to MaterialTheme.colorScheme.surfaceContainerLowest,
+)
+
 @Composable
 private fun ProjectCard(
     d: Design,
     profileOf: (String) -> com.rene.herrero.model.Profile,
+    modifier: Modifier,
     onClick: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val b = d.bounds(profileOf)
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(92.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(10.dp)),
-            ) { DesignThumb(d, profileOf, Modifier.fillMaxSize().padding(4.dp)) }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(d.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Card(modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(width = 120.dp, height = 104.dp).background(cardGradient())) {
+                DesignThumb(d, profileOf, Modifier.fillMaxSize().padding(6.dp))
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Text(d.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (b != null) {
                     Text(
                         "${fmt(b.sx)} × ${fmt(b.sy)} × ${fmt(b.sz)} mm",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                Text(
-                    "${d.members.size} barras · ${d.panels.size} tableros · " +
-                        SimpleDateFormat("d MMM yyyy", Locale("es", "MX")).format(Date(d.updatedAt)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Tag("${d.members.size} barras")
+                    Tag(SimpleDateFormat("d MMM", Locale("es", "MX")).format(Date(d.updatedAt)))
+                }
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Opciones") }
@@ -200,27 +267,48 @@ fun TemplatesScreen(store: AppStore, onPick: (String) -> Unit) {
     val previews = remember {
         Templates.all.map { t ->
             val g = t.generate(t.defaults(), store.profile(t.defaultProfileId))
-            t to Design("preview_${t.id}", t.name, g.members, g.panels)
+            val d = Design("preview_${t.id}", t.name, g.members, g.panels)
+            Triple(t, d, d.bounds { store.profile(it) })
         }
     }
+    val categories = remember { listOf("Todas") + Templates.all.map { it.category }.distinct() }
+    var category by remember { mutableStateOf("Todas") }
     val profileOf = { id: String -> store.profile(id) }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Plantillas") }, windowInsets = WindowInsets(0.dp))
+        TopAppBar(title = { Text("Plantillas", fontWeight = FontWeight.Bold) }, windowInsets = WindowInsets(0.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(categories) { c ->
+                FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) })
+            }
+        }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(160.dp),
             contentPadding = PaddingValues(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(previews, key = { it.first.id }) { (t, d) ->
+            items(previews.filter { category == "Todas" || it.first.category == category }, key = { it.first.id }) { (t, d, b) ->
                 Card(Modifier.fillMaxWidth().clickable { onPick(t.id) }) {
-                    Box(
-                        Modifier.fillMaxWidth().aspectRatio(1.25f)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
-                    ) { DesignThumb(d, profileOf, Modifier.fillMaxSize().padding(8.dp)) }
-                    Column(Modifier.padding(10.dp)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1.2f).background(cardGradient())) {
+                        DesignThumb(d, profileOf, Modifier.fillMaxSize().padding(10.dp))
+                        Tag(
+                            t.category,
+                            Modifier.align(Alignment.TopStart).padding(8.dp),
+                            MaterialTheme.colorScheme.primaryContainer,
+                        )
+                    }
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Text(t.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(t.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        if (b != null) {
+                            Text(
+                                "${fmt(b.sx / 10)} × ${fmt(b.sy / 10)} × ${fmt(b.sz / 10)} cm",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

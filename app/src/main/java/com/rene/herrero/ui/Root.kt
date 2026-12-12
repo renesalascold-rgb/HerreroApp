@@ -36,7 +36,7 @@ private val tabs = listOf(
 
 @Composable
 fun HerreroRoot(store: AppStore) {
-    MaterialTheme(colorScheme = HerreroColors) {
+    MaterialTheme(colorScheme = HerreroColors, shapes = HerreroShapes) {
         val nav = rememberNavController()
         val entry by nav.currentBackStackEntryAsState()
         val current = entry?.destination?.route.orEmpty()
@@ -69,6 +69,8 @@ fun HerreroRoot(store: AppStore) {
                         store,
                         onOpen = { id -> nav.navigate("editor/$id") },
                         onTemplates = { nav.navigate("plantillas") { launchSingleTop = true } },
+                        onTemplate = { id -> nav.navigate("plantilla/$id") },
+                        onGuide = { nav.navigate("guia") { launchSingleTop = true } },
                     )
                 }
                 composable("plantillas") {

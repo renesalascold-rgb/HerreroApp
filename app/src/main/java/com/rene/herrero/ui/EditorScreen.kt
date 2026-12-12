@@ -95,6 +95,7 @@ fun InteractivePlan(
     onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
     resetKey: Any = 0,
+    memberColors: Map<String, Int>? = null,
 ) {
     val density = LocalDensity.current.density
     val hits = remember { arrayOf<List<Hit>>(emptyList()) }
@@ -125,7 +126,7 @@ fun InteractivePlan(
         drawIntoCanvas { c ->
             hits[0] = PlanRenderer.draw(
                 c.nativeCanvas, 0f, 0f, size.width, size.height, design, profileOf,
-                view, camera, selectedId, PlanStyle.screen(density),
+                view, camera, selectedId, PlanStyle.screen(density), memberColors = memberColors,
             )
         }
     }
@@ -178,13 +179,14 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
             windowInsets = WindowInsets(0.dp),
         )
         TabRow(selectedTabIndex = tab) {
-            listOf("Plano", "Cortes", "Notas").forEachIndexed { i, label ->
+            listOf("Plano", "Tubos", "Cortes", "Notas").forEachIndexed { i, label ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
             }
         }
         when (tab) {
             0 -> PlanTab(store, design, ::update)
-            1 -> CutsTab(store, design, onPrices)
+            1 -> TubesTab(store, design, onPrices)
+            2 -> CutsTab(store, design, onPrices)
             else -> NotesTab(design) { update(design.copy(notes = it)) }
         }
     }

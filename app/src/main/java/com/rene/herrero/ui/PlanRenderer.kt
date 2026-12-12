@@ -108,6 +108,7 @@ object PlanRenderer {
         selectedId: String?,
         style: PlanStyle,
         showDims: Boolean = true,
+        memberColors: Map<String, Int>? = null,
     ): List<Hit> {
         val all = items(design, profileOf)
         if (all.isEmpty()) {
@@ -120,8 +121,8 @@ object PlanRenderer {
         }
         var b = all[0].box
         for (it in all) b = b.union(it.box)
-        return if (view == PlanView.ISO) drawIso(c, left, top, width, height, all, b, camera, selectedId, style, showDims)
-        else drawOrtho(c, left, top, width, height, all, b, view, camera, selectedId, style, showDims)
+        return if (view == PlanView.ISO) drawIso(c, left, top, width, height, all, b, camera, selectedId, style, showDims, memberColors)
+        else drawOrtho(c, left, top, width, height, all, b, view, camera, selectedId, style, showDims, memberColors)
     }
 
     // ------------------------------------------------------------------ 3D
@@ -148,6 +149,7 @@ object PlanRenderer {
     private fun drawIso(
         c: Canvas, left: Float, top: Float, w: Float, h: Float,
         all: List<Item>, b: Box, cam: Camera, selectedId: String?, style: PlanStyle, showDims: Boolean,
+        memberColors: Map<String, Int>?,
     ): List<Hit> {
         val cy = cos(cam.yaw.toDouble()); val sy = sin(cam.yaw.toDouble())
         val cp = cos(cam.pitch.toDouble()); val sp = sin(cam.pitch.toDouble())
@@ -198,7 +200,7 @@ object PlanRenderer {
             val base = when {
                 it.id == selectedId -> style.selected
                 it.isPanel -> style.panel
-                else -> style.member
+                else -> memberColors?.get(it.id) ?: style.member
             }
             val edge = if (it.isPanel) style.panelEdge else style.memberEdge
             for ((idx, n) in faces) {
@@ -265,6 +267,7 @@ object PlanRenderer {
     private fun drawOrtho(
         c: Canvas, left: Float, top: Float, w: Float, h: Float,
         all: List<Item>, b: Box, view: PlanView, cam: Camera, selectedId: String?, style: PlanStyle, showDims: Boolean,
+        memberColors: Map<String, Int>?,
     ): List<Hit> {
         val u = style.unit
         val br = rectFor(b, view)
@@ -299,7 +302,7 @@ object PlanRenderer {
             fill.color = when {
                 it.id == selectedId -> style.selected
                 it.isPanel -> style.panel
-                else -> style.member
+                else -> memberColors?.get(it.id) ?: style.member
             }
             c.drawRect(x0, y0, x1, y1, fill)
             stroke.color = if (it.isPanel) style.panelEdge else style.memberEdge
