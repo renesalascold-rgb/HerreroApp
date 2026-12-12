@@ -101,7 +101,7 @@ class Builder(private val values: Map<String, Double>, val profile: Profile) {
 }
 
 /** Mesa genérica: patas, marco superior, marco inferior opcional, cubierta y repisa. */
-private fun tableLike(b: Builder, topMaterial: String, topName: String) {
+internal fun tableLike(b: Builder, topMaterial: String, topName: String) {
     val s = b.s
     val l = b.v("largo")
     val w = b.v("ancho")
@@ -123,7 +123,7 @@ private fun tableLike(b: Builder, topMaterial: String, topName: String) {
     if (top > 0) b.panel(topName, topMaterial, 0.0, 0.0, legH, l, w, top)
 }
 
-private fun tableParams(
+internal fun tableParams(
     l: Double, w: Double, h: Double, top: Double, vuelo: Double,
     inferior: Boolean, alturaInf: Double, repisa: Boolean,
 ) = listOf(
@@ -335,7 +335,7 @@ object Templates {
             val t = b.v("tabla")
             if (t > 0) b.panel("Tabla", "Madera", 0.0, 0.0, s, l, w, t)
         },
-    )
+    ) + MoreTemplates.list
 
     fun byId(id: String?): FurnitureTemplate? = all.firstOrNull { it.id == id }
 }

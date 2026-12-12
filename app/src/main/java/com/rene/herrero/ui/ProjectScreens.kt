@@ -366,13 +366,10 @@ fun TemplateConfigScreen(store: AppStore, templateId: String, onBack: () -> Unit
                         Switch(checked = (values[p.key] ?: 0.0) >= 0.5, onCheckedChange = { values[p.key] = if (it) 1.0 else 0.0 })
                     }
                 } else {
-                    NumberField(
-                        p.label, values[p.key] ?: p.default, { values[p.key] = it },
-                        Modifier.fillMaxWidth().padding(vertical = 3.dp), suffix = p.unit,
+                    ParamSlider(
+                        p.label, values[p.key] ?: p.default, p.min, p.max, { values[p.key] = it },
+                        Modifier.fillMaxWidth(), unit = p.unit, integer = p.integer, help = p.help,
                     )
-                    if (p.help.isNotEmpty()) {
-                        Text(p.help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                 }
             }
             if (t.tips.isNotEmpty()) {

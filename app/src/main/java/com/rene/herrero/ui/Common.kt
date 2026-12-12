@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -148,12 +149,61 @@ fun NumberField(
             text = s
             s.replace(',', '.').toDoubleOrNull()?.let(onValue)
         },
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = if (label.isNotEmpty()) ({ Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null,
         suffix = if (suffix.isNotEmpty()) ({ Text(suffix) }) else null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = modifier,
     )
+}
+
+/** Ajusta un valor del deslizador a pasos cómodos: enteros, 1 mm o 10 mm según el rango. */
+fun snapValue(v: Double, min: Double, max: Double, integer: Boolean): Double = when {
+    integer -> Math.round(v).toDouble()
+    max - min > 600 -> Math.round(v / 10.0) * 10.0
+    else -> Math.round(v).toDouble()
+}.coerceIn(min, max)
+
+/** Medida con deslizador y campo para escribir el valor exacto. */
+@Composable
+fun ParamSlider(
+    label: String,
+    value: Double,
+    min: Double,
+    max: Double,
+    onValue: (Double) -> Unit,
+    modifier: Modifier = Modifier,
+    unit: String = "mm",
+    integer: Boolean = false,
+    help: String = "",
+) {
+    Column(modifier.padding(vertical = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                if (unit == "mm" && value >= 100) {
+                    Text(
+                        String.format(java.util.Locale.US, "%.1f cm", value / 10.0),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            NumberField(
+                "", value, { v -> if (v in min..max) onValue(v) },
+                Modifier.width(if (integer) 96.dp else 124.dp), suffix = unit,
+            )
+        }
+        androidx.compose.material3.Slider(
+            value = value.toFloat().coerceIn(min.toFloat(), max.toFloat()),
+            onValueChange = { onValue(snapValue(it.toDouble(), min, max, integer)) },
+            valueRange = min.toFloat()..max.toFloat(),
+            steps = if (integer) ((max - min).toInt().coerceIn(0, 30) - 1).coerceAtLeast(0) else 0,
+        )
+        if (help.isNotEmpty()) {
+            Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 /** Selector simple con menú desplegable. */

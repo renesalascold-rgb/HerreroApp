@@ -101,6 +101,10 @@ class TubesTest {
 class TemplatesTest {
     private fun profile(id: String) = ProfileCatalog.base.first { it.id == id }
 
+    /** Valores por defecto y también con todas las opciones encendidas. */
+    private fun variants(t: FurnitureTemplate): List<Map<String, Double>> =
+        listOf(t.defaults(), t.defaults() + t.params.filter { it.toggle }.associate { it.key to 1.0 })
+
     @Test
     fun everyTemplateBuildsSomething() {
         for (t in Templates.all) {
@@ -109,6 +113,44 @@ class TemplatesTest {
             assertTrue("${t.id} con largos inválidos", g.members.all { it.length > 0 })
             val ids = g.members.map { it.id } + g.panels.map { it.id }
             assertEquals("${t.id} ids repetidos", ids.size, ids.toSet().size)
+        }
+    }
+
+    @Test
+    fun barsDoNotGoThroughEachOther() {
+        for (t in Templates.all) {
+            for (vals in variants(t)) {
+            val p = profile(t.defaultProfileId)
+            val g = t.generate(vals, p)
+            val ms = g.members.filter { it.cutA == 90 && it.cutB == 90 }
+            for (i in ms.indices) for (j in i + 1 until ms.size) {
+                val a = ms[i].box(p); val b = ms[j].box(p)
+                val ox = minOf(a.x1, b.x1) - maxOf(a.x0, b.x0)
+                val oy = minOf(a.y1, b.y1) - maxOf(a.y0, b.y0)
+                val oz = minOf(a.z1, b.z1) - maxOf(a.z0, b.z0)
+                assertTrue(
+                    "${t.id}: '${ms[i].name}' atraviesa '${ms[j].name}'",
+                    !(ox > 1.0 && oy > 1.0 && oz > 1.0),
+                )
+            }
+            }
+        }
+    }
+
+    @Test
+    fun everyBarTouchesAnother() {
+        for (t in Templates.all) {
+            for (vals in variants(t)) {
+            val p = profile(t.defaultProfileId)
+            val g = t.generate(vals, p)
+            for (m in g.members) {
+                val box = m.box(p)
+                assertTrue(
+                    "${t.id}: '${m.name}' queda suelta",
+                    g.members.any { it !== m && it.box(p).facesTouch(box) },
+                )
+            }
+            }
         }
     }
 

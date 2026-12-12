@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package com.rene.herrero.ui
 
@@ -12,7 +12,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,10 +35,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,7 +60,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -63,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,10 +76,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.rene.herrero.data.AppStore
 import com.rene.herrero.export.PdfExporter
 import com.rene.herrero.model.Axis
+import com.rene.herrero.model.Box as Box3
+import com.rene.herrero.model.CutListCalculator
 import com.rene.herrero.model.Design
+import com.rene.herrero.model.FurnitureTemplate
 import com.rene.herrero.model.Member
 import com.rene.herrero.model.Panel
 import com.rene.herrero.model.Profile
@@ -103,7 +112,7 @@ fun InteractivePlan(
     val select by rememberUpdatedState(onSelect)
     Canvas(
         modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .pointerInput(view, resetKey) {
                 detectTransformGestures { _, pan, zoom, _ ->
@@ -143,9 +152,34 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
         return
     }
     var design by remember(designId) { mutableStateOf(initial) }
-    fun update(d: Design) {
+    // Historial para deshacer / rehacer
+    val undo = remember(designId) { ArrayDeque<Design>() }
+    val redo = remember(designId) { ArrayDeque<Design>() }
+    var historyTick by remember { mutableIntStateOf(0) }
+    val lastRecord = remember { longArrayOf(0L) }
+
+    fun update(d: Design, record: Boolean = true) {
+        val now = System.currentTimeMillis()
+        // Cambios seguidos (deslizar, escribir) cuentan como un solo paso para deshacer
+        if (record && now - lastRecord[0] > 700) {
+            undo.addLast(design)
+            if (undo.size > 80) undo.removeFirst()
+            redo.clear()
+        }
+        if (record) lastRecord[0] = now
         design = d
         store.save(d)
+        historyTick++
+    }
+    fun doUndo() {
+        val prev = undo.removeLastOrNull() ?: return
+        redo.addLast(design)
+        design = prev; store.save(prev); historyTick++; lastRecord[0] = 0L
+    }
+    fun doRedo() {
+        val next = redo.removeLastOrNull() ?: return
+        undo.addLast(design)
+        design = next; store.save(next); historyTick++; lastRecord[0] = 0L
     }
 
     var tab by remember { mutableIntStateOf(0) }
@@ -160,6 +194,8 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
     }
 
     Column(Modifier.fillMaxSize()) {
+        val canUndo = historyTick >= 0 && undo.isNotEmpty()
+        val canRedo = historyTick >= 0 && redo.isNotEmpty()
         TopAppBar(
             title = {
                 Text(
@@ -171,6 +207,8 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás") }
             },
             actions = {
+                IconButton(onClick = { doUndo() }, enabled = canUndo) { Text("↶", fontSize = 22.sp) }
+                IconButton(onClick = { doRedo() }, enabled = canRedo) { Text("↷", fontSize = 22.sp) }
                 IconButton(onClick = { showRename = true }) { Icon(Icons.Filled.Edit, contentDescription = "Renombrar") }
                 IconButton(onClick = { pdfLauncher.launch(design.name.replace(Regex("[^A-Za-z0-9áéíóúñÁÉÍÓÚÑ _-]"), "") + " - plano.pdf") }) {
                     Icon(Icons.Filled.Share, contentDescription = "Exportar PDF")
@@ -184,7 +222,7 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
             }
         }
         when (tab) {
-            0 -> PlanTab(store, design, ::update)
+            0 -> PlanTab(store, design) { d, record -> update(d, record) }
             1 -> TubesTab(store, design, onPrices)
             2 -> CutsTab(store, design, onPrices)
             else -> NotesTab(design) { update(design.copy(notes = it)) }
@@ -209,21 +247,27 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
 }
 
 @Composable
-private fun PlanTab(store: AppStore, design: Design, update: (Design) -> Unit) {
+private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -> Unit) {
     var view by remember { mutableStateOf(PlanView.ISO) }
     var resetKey by remember { mutableIntStateOf(0) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var big by remember { mutableStateOf(false) }
-    var showParams by remember { mutableStateOf(false) }
+    var colored by remember { mutableStateOf(false) }
+    var showAdd by remember { mutableStateOf(false) }
+    var measuresOpen by remember { mutableStateOf(true) }
     val profileOf = { id: String -> store.profile(id) }
     val template = Templates.byId(design.templateId)
+    val settings = store.settings.value
+    val report = remember(design, settings) {
+        CutListCalculator.compute(design, profileOf, { 0.0 }, emptyMap(), settings.stock, settings.kerf)
+    }
+    val colors = remember(report) {
+        design.members.associate { m -> m.id to TubeColors.of(report.groupOf[m.id]?.colorIndex ?: 0) }
+    }
+    fun edit(d: Design) = update(d, true)
 
     val selMember = design.members.firstOrNull { it.id == selectedId }
     val selPanel = design.panels.firstOrNull { it.id == selectedId }
-
-    fun defaultProfileId(): String =
-        design.members.groupingBy { it.profileId }.eachCount().maxByOrNull { it.value }?.key
-            ?: design.templateProfileId ?: "ptr_1_14"
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -233,45 +277,44 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design) -> Unit) {
             PlanView.values().forEach { v ->
                 FilterChip(selected = view == v, onClick = { view = v }, label = { Text(v.label) })
             }
+            FilterChip(selected = colored, onClick = { colored = !colored }, label = { Text("Colores") })
         }
-        InteractivePlan(
-            design = design,
-            profileOf = profileOf,
-            view = view,
-            selectedId = selectedId,
-            onSelect = { selectedId = it },
-            modifier = Modifier.fillMaxWidth().height(if (big) 460.dp else 290.dp).padding(horizontal = 12.dp),
-            resetKey = resetKey,
-        )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (view == PlanView.ISO) "Arrastra para girar · pellizca para zoom · toca una pieza"
-                else "Arrastra para mover · pellizca para zoom · toca una pieza",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
+        Box(Modifier.fillMaxWidth().height(if (big) 460.dp else 280.dp).padding(horizontal = 12.dp)) {
+            InteractivePlan(
+                design = design,
+                profileOf = profileOf,
+                view = view,
+                selectedId = selectedId,
+                onSelect = { selectedId = it },
+                modifier = Modifier.fillMaxSize(),
+                resetKey = resetKey,
+                memberColors = if (colored) colors else null,
             )
-            IconButton(onClick = { resetKey++ }) { Icon(Icons.Filled.Refresh, contentDescription = "Centrar vista") }
-            TextButton(onClick = { big = !big }) { Text(if (big) "Reducir" else "Ampliar") }
+            Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                SmallRoundButton(onClick = { resetKey++ }) { Icon(Icons.Filled.Refresh, contentDescription = "Centrar vista") }
+                SmallRoundButton(onClick = { big = !big }) {
+                    Icon(if (big) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = "Tamaño del dibujo")
+                }
+            }
         }
+        Text(
+            if (view == PlanView.ISO) "Un dedo gira · dos dedos acercan · toca una pieza para editarla"
+            else "Arrastra para mover · dos dedos acercan · toca una pieza para editarla",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (template != null) {
-                        Button(onClick = { showParams = true }) { Text("Medidas") }
-                    }
-                    FilledTonalButton(onClick = {
-                        val m = Member(newId("m"), "Barra ${design.members.size + 1}", defaultProfileId(), Axis.X, 0.0, 0.0, 0.0, 500.0)
-                        update(design.copy(members = design.members + m))
-                        selectedId = m.id
-                    }) { Text("+ Barra") }
+            if (!settings.tipsSeen) {
+                item(key = "tips") { TipsCard { store.updateSettings { it.copy(tipsSeen = true) } } }
+            }
+            item(key = "actions") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { showAdd = true }, modifier = Modifier.weight(1f)) { Text("+ Barra") }
                     FilledTonalButton(onClick = {
                         val b = design.bounds(profileOf)
                         val p = if (b != null) {
@@ -279,25 +322,27 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design) -> Unit) {
                         } else {
                             Panel(newId("p"), "Tablero ${design.panels.size + 1}", "Madera", 0.0, 0.0, 0.0, 600.0, 400.0, 25.0)
                         }
-                        update(design.copy(panels = design.panels + p))
+                        edit(design.copy(panels = design.panels + p))
                         selectedId = p.id
-                    }) { Text("+ Tablero") }
+                    }, modifier = Modifier.weight(1f)) { Text("+ Tablero") }
                 }
             }
             if (selMember != null) {
                 item(key = "edit_" + selMember.id) {
                     MemberEditor(
                         m = selMember,
+                        letter = report.groupOf[selMember.id]?.label ?: "",
+                        color = colors[selMember.id] ?: 0xFF9AA4AE.toInt(),
                         profiles = store.allProfiles,
                         profile = store.profile(selMember.profileId),
-                        onChange = { nm -> update(design.copy(members = design.members.map { if (it.id == nm.id) nm else it })) },
+                        onChange = { nm -> edit(design.copy(members = design.members.map { if (it.id == nm.id) nm else it })) },
                         onDuplicate = {
                             val copy = selMember.copy(
                                 id = newId("m"), name = selMember.name + " (copia)",
                                 x = if (selMember.axis != Axis.X) selMember.x + 100 else selMember.x,
                                 y = if (selMember.axis == Axis.X) selMember.y + 100 else selMember.y,
                             )
-                            update(design.copy(members = design.members + copy)); selectedId = copy.id
+                            edit(design.copy(members = design.members + copy)); selectedId = copy.id
                         },
                         onMirror = { axis ->
                             val b = design.bounds(profileOf)
@@ -308,11 +353,11 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design) -> Unit) {
                                 } else {
                                     selMember.copy(id = newId("m"), name = selMember.name + " (espejo)", y = b.y0 + b.y1 - box.y1)
                                 }
-                                update(design.copy(members = design.members + copy)); selectedId = copy.id
+                                edit(design.copy(members = design.members + copy)); selectedId = copy.id
                             }
                         },
                         onDelete = {
-                            update(design.copy(members = design.members.filterNot { it.id == selMember.id })); selectedId = null
+                            edit(design.copy(members = design.members.filterNot { it.id == selMember.id })); selectedId = null
                         },
                         onClose = { selectedId = null },
                     )
@@ -322,89 +367,220 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design) -> Unit) {
                 item(key = "edit_" + selPanel.id) {
                     PanelEditor(
                         p = selPanel,
-                        onChange = { np -> update(design.copy(panels = design.panels.map { if (it.id == np.id) np else it })) },
+                        onChange = { np -> edit(design.copy(panels = design.panels.map { if (it.id == np.id) np else it })) },
                         onDuplicate = {
                             val copy = selPanel.copy(id = newId("p"), name = selPanel.name + " (copia)", z = selPanel.z + selPanel.sz + 200)
-                            update(design.copy(panels = design.panels + copy)); selectedId = copy.id
+                            edit(design.copy(panels = design.panels + copy)); selectedId = copy.id
                         },
                         onDelete = {
-                            update(design.copy(panels = design.panels.filterNot { it.id == selPanel.id })); selectedId = null
+                            edit(design.copy(panels = design.panels.filterNot { it.id == selPanel.id })); selectedId = null
                         },
                         onClose = { selectedId = null },
                     )
                 }
             }
-            item { SectionTitle("Piezas (${design.members.size + design.panels.size})") }
+            if (template != null) {
+                item(key = "measures") {
+                    MeasuresCard(
+                        template = template,
+                        design = design,
+                        store = store,
+                        open = measuresOpen,
+                        onToggle = { measuresOpen = !measuresOpen },
+                        onApply = { d ->
+                            update(d, true)
+                            val sel = selectedId
+                            if (sel != null && d.members.none { it.id == sel } && d.panels.none { it.id == sel }) selectedId = null
+                        },
+                    )
+                }
+            }
+            item(key = "pieces_title") {
+                Text(
+                    "Barras (${design.members.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             items(design.members, key = { it.id }) { m ->
+                val g = report.groupOf[m.id]
                 PieceRow(
+                    letter = g?.label ?: "",
+                    color = colors[m.id] ?: 0xFF9AA4AE.toInt(),
                     title = m.name,
-                    subtitle = "${store.profile(m.profileId).name} · ${m.axis.label}",
+                    subtitle = "${store.profile(m.profileId).name} · ${axisWord(m.axis)}",
                     value = "${fmt(m.length)} mm",
                     selected = m.id == selectedId,
                     onClick = { selectedId = if (selectedId == m.id) null else m.id },
                 )
             }
-            items(design.panels, key = { it.id }) { p ->
-                PieceRow(
-                    title = p.name,
-                    subtitle = "${p.material} · tablero",
-                    value = "${fmt(p.sx)}×${fmt(p.sy)}×${fmt(p.sz)}",
-                    selected = p.id == selectedId,
-                    onClick = { selectedId = if (selectedId == p.id) null else p.id },
-                )
+            if (design.panels.isNotEmpty()) {
+                item(key = "panels_title") {
+                    Text(
+                        "Tableros (${design.panels.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                items(design.panels, key = { it.id }) { p ->
+                    PieceRow(
+                        letter = "▭",
+                        color = 0xFFB9844F.toInt(),
+                        title = p.name,
+                        subtitle = p.material,
+                        value = "${fmt(p.sx)}×${fmt(p.sy)}×${fmt(p.sz)}",
+                        selected = p.id == selectedId,
+                        onClick = { selectedId = if (selectedId == p.id) null else p.id },
+                    )
+                }
             }
         }
     }
 
-    if (showParams && template != null) {
-        val values = remember { mutableStateMapOf<String, Double>().apply { putAll(template.defaults()); putAll(design.params) } }
-        var pid by remember { mutableStateOf(design.templateProfileId ?: template.defaultProfileId) }
-        AlertDialog(
-            onDismissRequest = { showParams = false },
-            title = { Text("Medidas de ${template.name}") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Picker("Perfil", store.allProfiles.filter { it.squareLike }, store.profile(pid), { it.name }, { pid = it.id }, Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(6.dp))
-                    template.params.forEach { p ->
-                        if (p.toggle) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(p.label, Modifier.weight(1f))
-                                Switch(checked = (values[p.key] ?: 0.0) >= 0.5, onCheckedChange = { values[p.key] = if (it) 1.0 else 0.0 })
-                            }
-                        } else {
-                            NumberField(p.label, values[p.key] ?: p.default, { values[p.key] = it }, Modifier.fillMaxWidth().padding(vertical = 2.dp), p.unit)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Al aplicar se vuelven a generar todas las piezas. Los cambios que hiciste a mano en barras sueltas se pierden.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+    if (showAdd) {
+        val defaultPid = design.members.groupingBy { it.profileId }.eachCount().maxByOrNull { it.value }?.key
+            ?: design.templateProfileId ?: "ptr_1_14"
+        val selBox: Pair<Box3, Axis?>? = when {
+            selMember != null -> selMember.box(store.profile(selMember.profileId)) to selMember.axis
+            selPanel != null -> selPanel.box to null
+            else -> null
+        }
+        AddBarDialog(
+            profiles = store.allProfiles,
+            defaultProfile = store.profile(defaultPid),
+            selectedBox = selBox,
+            countOf = { axis -> design.members.count { it.axis == axis } },
+            onDismiss = { showAdd = false },
+            onAdd = { m ->
+                edit(design.copy(members = design.members + m))
+                selectedId = m.id
+                showAdd = false
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    val g = template.generate(values.toMap(), store.profile(pid))
-                    update(design.copy(members = g.members, panels = g.panels, params = values.toMap(), templateProfileId = pid))
-                    selectedId = null
-                    showParams = false
-                }) { Text("Aplicar") }
-            },
-            dismissButton = { TextButton(onClick = { showParams = false }) { Text("Cancelar") } },
         )
     }
 }
 
+private fun axisWord(a: Axis) = when (a) {
+    Axis.X -> "horizontal a lo largo"
+    Axis.Y -> "horizontal al fondo"
+    Axis.Z -> "vertical"
+}
+
 @Composable
-private fun PieceRow(title: String, subtitle: String, value: String, selected: Boolean, onClick: () -> Unit) {
+private fun SmallRoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.padding(2.dp).size(36.dp).clip(RoundedCornerShape(50))
+            .background(Color(0xCC1E1E1E)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+private fun TipsCard(onDismiss: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("Cómo usar el diseñador", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            listOf(
+                "Gira el mueble con un dedo y acércalo con dos.",
+                "Mueve los deslizadores de Medidas y el mueble cambia al instante.",
+                "Toca una pieza para editarla: muévela con las flechas o cambia su largo.",
+                "Con + Barra eliges si va vertical u horizontal y dónde se pega.",
+                "¿Te equivocaste? ↶ deshace y ↷ rehace.",
+                "En la pestaña Tubos ves cuántos tubos comprar y cómo cortarlos.",
+            ).forEach { Text("• $it", Modifier.padding(vertical = 2.dp)) }
+            Spacer(Modifier.height(6.dp))
+            FilledTonalButton(onClick = onDismiss) { Text("Entendido") }
+        }
+    }
+}
+
+@Composable
+private fun MeasuresCard(
+    template: FurnitureTemplate,
+    design: Design,
+    store: AppStore,
+    open: Boolean,
+    onToggle: () -> Unit,
+    onApply: (Design) -> Unit,
+) {
+    val values = template.defaults() + design.params
+    val pid = design.templateProfileId ?: template.defaultProfileId
+    val profile = store.profile(pid)
+    val handEdited = remember(design) {
+        val g = template.generate(values, profile)
+        g.members != design.members || g.panels != design.panels
+    }
+    fun apply(newValues: Map<String, Double>, newPid: String) {
+        val g = template.generate(newValues, store.profile(newPid))
+        onApply(design.copy(members = g.members, panels = g.panels, params = newValues, templateProfileId = newPid))
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth().clickable(onClick = onToggle), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Medidas · ${template.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Se actualiza en vivo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null)
+            }
+            if (open) {
+                if (handEdited) {
+                    Text(
+                        "Hiciste cambios a mano en las piezas. Si mueves una medida se vuelven a generar; puedes regresar con ↶.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.padding(vertical = 6.dp),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Picker("Perfil", store.allProfiles.filter { it.squareLike }, profile, { it.name }, { apply(values, it.id) }, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                template.params.forEach { p ->
+                    if (p.toggle) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.label, Modifier.weight(1f))
+                            Switch(
+                                checked = (values[p.key] ?: 0.0) >= 0.5,
+                                onCheckedChange = { on -> apply(values + (p.key to if (on) 1.0 else 0.0), pid) },
+                            )
+                        }
+                    } else {
+                        ParamSlider(
+                            p.label, values[p.key] ?: p.default, p.min, p.max,
+                            { v -> apply(values + (p.key to v), pid) },
+                            Modifier.fillMaxWidth(), unit = p.unit, integer = p.integer, help = p.help,
+                        )
+                    }
+                }
+                if (template.tips.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    template.tips.forEach { tip ->
+                        Text("💡 $tip", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PieceRow(letter: String, color: Int, title: String, subtitle: String, value: String, selected: Boolean, onClick: () -> Unit) {
     val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(bg).clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg).clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Color(color)),
+            contentAlignment = Alignment.Center,
+        ) { Text(letter, color = Color(0xFF111111), fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -414,13 +590,17 @@ private fun PieceRow(title: String, subtitle: String, value: String, selected: B
 }
 
 @Composable
-private fun EditorCard(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+private fun EditorCard(title: String, onClose: () -> Unit, badge: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (badge != null) {
+                    badge()
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Cerrar") }
             }
@@ -429,9 +609,45 @@ private fun EditorCard(title: String, onClose: () -> Unit, content: @Composable 
     }
 }
 
+/** Botones para mover una pieza en los tres ejes con el paso elegido. */
+@Composable
+private fun NudgePad(step: Double, onStep: (Double) -> Unit, onMove: (Double, Double, Double) -> Unit) {
+    Text("Mover", style = MaterialTheme.typography.labelLarge)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(1.0, 10.0, 50.0, 100.0).forEach { st ->
+            FilterChip(selected = step == st, onClick = { onStep(st) }, label = { Text("${fmt(st)} mm") })
+        }
+    }
+    // (etiqueta, botón negativo, botón positivo, eje: 0 = X, 1 = Y, 2 = Z)
+    val rows = listOf(
+        listOf("Izquierda / derecha", "◀", "▶", "0"),
+        listOf("Bajar / subir", "▼", "▲", "2"),
+        listOf("Al frente / atrás", "⬋", "⬈", "1"),
+    )
+    rows.forEach { r ->
+        val axis = r[3].toInt()
+        fun move(sign: Double) {
+            val d = sign * step
+            when (axis) {
+                0 -> onMove(d, 0.0, 0.0)
+                1 -> onMove(0.0, d, 0.0)
+                else -> onMove(0.0, 0.0, d)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(r[0], Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = { move(-1.0) }) { Text(r[1]) }
+            Spacer(Modifier.width(6.dp))
+            OutlinedButton(onClick = { move(1.0) }) { Text(r[2]) }
+        }
+    }
+}
+
 @Composable
 private fun MemberEditor(
     m: Member,
+    letter: String,
+    color: Int,
     profiles: List<Profile>,
     profile: Profile,
     onChange: (Member) -> Unit,
@@ -440,48 +656,68 @@ private fun MemberEditor(
     onDelete: () -> Unit,
     onClose: () -> Unit,
 ) {
-    EditorCard("Editar barra", onClose) {
+    var step by remember { mutableStateOf(10.0) }
+    var exact by remember { mutableStateOf(false) }
+    EditorCard(
+        "Editar barra", onClose,
+        badge = {
+            Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Color(color)), contentAlignment = Alignment.Center) {
+                Text(letter, color = Color(0xFF111111), fontWeight = FontWeight.Bold)
+            }
+        },
+    ) {
         OutlinedTextField(
             value = m.name, onValueChange = { onChange(m.copy(name = it)) },
             label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(6.dp))
         Picker("Perfil", profiles, profile, { it.name }, { onChange(m.copy(profileId = it.id)) }, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(6.dp))
-        Text("Dirección", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Axis.values().forEach { a ->
-                FilterChip(selected = m.axis == a, onClick = { onChange(m.copy(axis = a)) }, label = { Text(a.label) })
+        Spacer(Modifier.height(8.dp))
+        Text("Dirección", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(Axis.Z to "Vertical", Axis.X to "A lo largo", Axis.Y to "Al fondo").forEach { (a, label) ->
+                FilterChip(selected = m.axis == a, onClick = { onChange(m.copy(axis = a)) }, label = { Text(label) })
             }
         }
-        NumberField("Largo de corte", m.length, { if (it > 0) onChange(m.copy(length = it)) }, Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NumberField("X", m.x, { onChange(m.copy(x = it)) }, Modifier.weight(1f))
-            NumberField("Y", m.y, { onChange(m.copy(y = it)) }, Modifier.weight(1f))
-            NumberField("Z", m.z, { onChange(m.copy(z = it)) }, Modifier.weight(1f))
-        }
-        Text(
-            "X, Y, Z = esquina de la barra más cercana al origen (izquierda, frente, piso).",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Punta A", Modifier.width(60.dp))
-            listOf(90, 45).forEach { a -> FilterChip(selected = m.cutA == a, onClick = { onChange(m.copy(cutA = a)) }, label = { Text("$a°") }) }
+        Text("Largo de corte", style = MaterialTheme.typography.labelLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { if (m.length - step > 1) onChange(m.copy(length = m.length - step)) }) { Text("−") }
+            NumberField("", m.length, { if (it > 0) onChange(m.copy(length = it)) }, Modifier.weight(1f).padding(horizontal = 6.dp))
+            OutlinedButton(onClick = { onChange(m.copy(length = m.length + step)) }) { Text("+") }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Punta B", Modifier.width(60.dp))
-            listOf(90, 45).forEach { a -> FilterChip(selected = m.cutB == a, onClick = { onChange(m.copy(cutB = a)) }, label = { Text("$a°") }) }
+        Spacer(Modifier.height(6.dp))
+        NudgePad(step, { step = it }) { dx, dy, dz -> onChange(m.copy(x = m.x + dx, y = m.y + dy, z = m.z + dz)) }
+        TextButton(onClick = { exact = !exact }) { Text(if (exact) "Ocultar posición exacta" else "Escribir posición exacta") }
+        if (exact) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                NumberField("X", m.x, { onChange(m.copy(x = it)) }, Modifier.weight(1f))
+                NumberField("Y", m.y, { onChange(m.copy(y = it)) }, Modifier.weight(1f))
+                NumberField("Z", m.z, { onChange(m.copy(z = it)) }, Modifier.weight(1f))
+            }
+            Text(
+                "X = desde la izquierda · Y = desde el frente · Z = desde el piso (esquina de la barra).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text("Corte de las puntas", style = MaterialTheme.typography.labelLarge)
+        FlowRow(verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("A:", Modifier.padding(top = 14.dp))
+            listOf(90 to "Recto", 45 to "45°").forEach { (a, l) -> FilterChip(selected = m.cutA == a, onClick = { onChange(m.copy(cutA = a)) }, label = { Text(l) }) }
+            Spacer(Modifier.width(10.dp))
+            Text("B:", Modifier.padding(top = 14.dp))
+            listOf(90 to "Recto", 45 to "45°").forEach { (a, l) -> FilterChip(selected = m.cutB == a, onClick = { onChange(m.copy(cutB = a)) }, label = { Text(l) }) }
         }
         if (profile.sectionW != profile.sectionH) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Girar sección 90°", Modifier.weight(1f))
+                Text("Girar perfil 90°", Modifier.weight(1f))
                 Switch(checked = m.rotated, onCheckedChange = { onChange(m.copy(rotated = it)) })
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(onClick = onDuplicate) { Text("Duplicar") }
             OutlinedButton(onClick = { onMirror(Axis.X) }) { Text("Espejo ↔") }
             OutlinedButton(onClick = { onMirror(Axis.Y) }) { Text("Espejo fondo") }
@@ -500,14 +736,15 @@ private fun PanelEditor(
     onDelete: () -> Unit,
     onClose: () -> Unit,
 ) {
+    var step by remember { mutableStateOf(10.0) }
     EditorCard("Editar tablero", onClose) {
         OutlinedTextField(
             value = p.name, onValueChange = { onChange(p.copy(name = it)) },
             label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(6.dp))
-        Text("Material", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Material", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             panelMaterials.forEach { mat ->
                 FilterChip(selected = p.material == mat, onClick = { onChange(p.copy(material = mat)) }, label = { Text(mat) })
             }
@@ -516,18 +753,98 @@ private fun PanelEditor(
             NumberField("Largo (X)", p.sx, { if (it > 0) onChange(p.copy(sx = it)) }, Modifier.weight(1f))
             NumberField("Fondo (Y)", p.sy, { if (it > 0) onChange(p.copy(sy = it)) }, Modifier.weight(1f))
         }
-        NumberField("Grosor (Z)", p.sz, { if (it > 0) onChange(p.copy(sz = it)) }, Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NumberField("X", p.x, { onChange(p.copy(x = it)) }, Modifier.weight(1f))
-            NumberField("Y", p.y, { onChange(p.copy(y = it)) }, Modifier.weight(1f))
-            NumberField("Z", p.z, { onChange(p.copy(z = it)) }, Modifier.weight(1f))
-        }
+        NumberField("Grosor", p.sz, { if (it > 0) onChange(p.copy(sz = it)) }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(6.dp))
+        NudgePad(step, { step = it }) { dx, dy, dz -> onChange(p.copy(x = p.x + dx, y = p.y + dy, z = p.z + dz)) }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(onClick = onDuplicate) { Text("Duplicar arriba") }
             TextButton(onClick = onDelete) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
         }
     }
+}
+
+/** Opción grande y tocable de los diálogos. */
+@Composable
+private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClick = onClick).padding(12.dp),
+    ) { Text(label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) }
+}
+
+/** Asistente para agregar una barra: dirección, largo, perfil y dónde se pega. */
+@Composable
+private fun AddBarDialog(
+    profiles: List<Profile>,
+    defaultProfile: Profile,
+    selectedBox: Pair<Box3, Axis?>?,
+    countOf: (Axis) -> Int,
+    onDismiss: () -> Unit,
+    onAdd: (Member) -> Unit,
+) {
+    var axis by remember { mutableStateOf(Axis.Z) }
+    var length by remember { mutableStateOf(700.0) }
+    var profile by remember { mutableStateOf(defaultProfile) }
+    var place by remember { mutableStateOf(if (selectedBox != null) "fin" else "origen") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nueva barra") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("¿Hacia dónde va?", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(4.dp))
+                ChoiceRow("▮  Vertical (pata o poste)", axis == Axis.Z) { axis = Axis.Z }
+                ChoiceRow("▬  Horizontal a lo largo (larguero)", axis == Axis.X) { axis = Axis.X }
+                ChoiceRow("◢  Horizontal hacia el fondo (travesaño)", axis == Axis.Y) { axis = Axis.Y }
+                Spacer(Modifier.height(8.dp))
+                ParamSlider("Largo", length, 50.0, 3000.0, { length = it }, Modifier.fillMaxWidth())
+                Picker("Perfil", profiles, profile, { it.name }, { profile = it }, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                Text("¿Dónde la pongo?", style = MaterialTheme.typography.labelLarge)
+                if (selectedBox != null) {
+                    ChoiceRow("Pegada al final de la pieza seleccionada", place == "fin") { place = "fin" }
+                    ChoiceRow("Encima de la pieza seleccionada", place == "encima") { place = "encima" }
+                }
+                ChoiceRow("En la esquina (izquierda, frente, piso)", place == "origen") { place = "origen" }
+                Text(
+                    "Después la acomodas con las flechas de Mover.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                var x = 0.0
+                var y = 0.0
+                var z = 0.0
+                val sb = selectedBox
+                if (sb != null && place != "origen") {
+                    val b = sb.first
+                    x = b.x0; y = b.y0; z = b.z0
+                    if (place == "encima") {
+                        z = b.z1
+                    } else {
+                        when (sb.second ?: Axis.Z) {
+                            Axis.X -> x = b.x1
+                            Axis.Y -> y = b.y1
+                            Axis.Z -> z = b.z1
+                        }
+                    }
+                }
+                val base = when (axis) {
+                    Axis.Z -> "Pata"
+                    Axis.X -> "Larguero"
+                    Axis.Y -> "Travesaño"
+                }
+                onAdd(Member(newId("m"), "$base ${countOf(axis) + 1}", profile.id, axis, x, y, z, length))
+            }) { Text("Agregar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }
 
 @Composable

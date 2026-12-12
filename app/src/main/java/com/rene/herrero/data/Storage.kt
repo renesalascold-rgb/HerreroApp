@@ -24,6 +24,8 @@ data class Settings(
     /** Precio por m², por material de tablero. */
     val panelPrices: Map<String, Double> = emptyMap(),
     val customProfiles: List<Profile> = emptyList(),
+    /** Ya vio los consejos del diseñador. */
+    val tipsSeen: Boolean = false,
 )
 
 /**
@@ -165,6 +167,7 @@ class AppStore private constructor(context: Context) {
         fun writeSettings(s: Settings): JSONObject = JSONObject().apply {
             put("stock", s.stock)
             put("kerf", s.kerf)
+            put("tipsSeen", s.tipsSeen)
             put("barPrices", mapToJson(s.barPrices))
             put("panelPrices", mapToJson(s.panelPrices))
             put("customProfiles", JSONArray().apply {
@@ -197,6 +200,7 @@ class AppStore private constructor(context: Context) {
                 barPrices = jsonToMap(o.optJSONObject("barPrices")),
                 panelPrices = jsonToMap(o.optJSONObject("panelPrices")),
                 customProfiles = customs,
+                tipsSeen = o.optBoolean("tipsSeen", false),
             )
         }
     }
