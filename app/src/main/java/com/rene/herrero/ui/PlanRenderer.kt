@@ -7,6 +7,7 @@ import com.rene.herrero.model.Axis
 import com.rene.herrero.model.Box
 import com.rene.herrero.model.Design
 import com.rene.herrero.model.Profile
+import com.rene.herrero.model.Vec3
 import com.rene.herrero.model.fmt
 import kotlin.math.abs
 import kotlin.math.cos
@@ -83,6 +84,17 @@ class Hit(val id: String, val poly: FloatArray) {
 
 fun List<Hit>.pick(x: Float, y: Float): String? = asReversed().firstOrNull { it.contains(x, y) }?.id
 
+/** Lo que se dibuja encima del mueble al colocar una pieza: la pieza fantasma y los imanes. */
+class Overlay(
+    val ghost: Box?,
+    val ghostColor: Int = 0xFF4FC3F7.toInt(),
+    val ghostAlpha: Float = 0.6f,
+    val snaps: List<Vec3>? = null,
+    val activeSnap: Int = -1,
+    /** Se llena con la posición en pantalla de cada imán, en el mismo orden. */
+    val snapOut: MutableList<FloatArray>? = null,
+)
+
 private class Item(val id: String, val box: Box, val isPanel: Boolean, val axis: Axis?, val length: Double)
 
 object PlanRenderer {
@@ -109,9 +121,11 @@ object PlanRenderer {
         style: PlanStyle,
         showDims: Boolean = true,
         memberColors: Map<String, Int>? = null,
+        overlay: Overlay? = null,
     ): List<Hit> {
         val all = items(design, profileOf)
-        if (all.isEmpty()) {
+        overlay?.snapOut?.clear()
+        if (all.isEmpty() && overlay?.ghost == null) {
             textPaint.color = style.dim
             textPaint.textSize = 14 * style.unit
             textPaint.textAlign = Paint.Align.CENTER
@@ -119,10 +133,12 @@ object PlanRenderer {
             textPaint.textAlign = Paint.Align.LEFT
             return emptyList()
         }
-        var b = all[0].box
+        var b = all.firstOrNull()?.box ?: overlay!!.ghost!!
         for (it in all) b = b.union(it.box)
-        return if (view == PlanView.ISO) drawIso(c, left, top, width, height, all, b, camera, selectedId, style, showDims, memberColors)
-        else drawOrtho(c, left, top, width, height, all, b, view, camera, selectedId, style, showDims, memberColors)
+        // Con un solo fantasma (diseño vacío) se encuadra con algo de aire alrededor
+        if (all.isEmpty()) b = Box(b.x0 - 300, b.y0 - 300, 0.0, b.x1 + 300, b.y1 + 300, b.z1 + 300)
+        return if (view == PlanView.ISO) drawIso(c, left, top, width, height, all, b, camera, selectedId, style, showDims && all.isNotEmpty(), memberColors, overlay)
+        else drawOrtho(c, left, top, width, height, all, b, view, camera, selectedId, style, showDims && all.isNotEmpty(), memberColors, overlay)
     }
 
     // ------------------------------------------------------------------ 3D
@@ -150,6 +166,7 @@ object PlanRenderer {
         c: Canvas, left: Float, top: Float, w: Float, h: Float,
         all: List<Item>, b: Box, cam: Camera, selectedId: String?, style: PlanStyle, showDims: Boolean,
         memberColors: Map<String, Int>?,
+        overlay: Overlay?,
     ): List<Hit> {
         val cy = cos(cam.yaw.toDouble()); val sy = sin(cam.yaw.toDouble())
         val cp = cos(cam.pitch.toDouble()); val sp = sin(cam.pitch.toDouble())
@@ -238,6 +255,40 @@ object PlanRenderer {
             hits += Hit(f.id, f.pts)
         }
 
+        if (overlay != null) {
+            val tmp2 = DoubleArray(3)
+            overlay.ghost?.let { g ->
+                val gx = DoubleArray(8); val gy = DoubleArray(8)
+                for (i in 0 until 8) {
+                    proj(if (i and 1 == 0) g.x0 else g.x1, if (i and 2 == 0) g.y0 else g.y1, if (i and 4 == 0) g.z0 else g.z1, tmp2)
+                    gx[i] = tmp2[0]; gy[i] = tmp2[1]
+                }
+                val a = (overlay.ghostAlpha * 255).toInt().coerceIn(0, 255)
+                val path = Path()
+                for ((idx, n) in faces) {
+                    val nx1 = n[0] * cy - n[1] * sy
+                    val ny1 = n[0] * sy + n[1] * cy
+                    if (ny1 * cp - n[2] * sp >= -1e-6) continue
+                    path.reset()
+                    path.moveTo(gx[idx[0]].toFloat(), gy[idx[0]].toFloat())
+                    for (j in 1 until 4) path.lineTo(gx[idx[j]].toFloat(), gy[idx[j]].toFloat())
+                    path.close()
+                    val k = if (n[2] > 0) 1.15 else if (nx1 > 0) 0.8 else 1.0
+                    fill.color = (shade(overlay.ghostColor, k) and 0x00FFFFFF) or (a shl 24)
+                    c.drawPath(path, fill)
+                    stroke.color = 0xFFFFFFFF.toInt()
+                    stroke.strokeWidth = 1.5f * style.unit
+                    c.drawPath(path, stroke)
+                }
+            }
+            overlay.snaps?.forEachIndexed { i, pt ->
+                proj(pt.x, pt.y, pt.z, tmp2)
+                val px = tmp2[0].toFloat(); val py = tmp2[1].toFloat()
+                overlay.snapOut?.add(floatArrayOf(px, py))
+                drawSnap(c, px, py, i == overlay.activeSnap, style)
+            }
+        }
+
         if (showDims) {
             textPaint.color = style.dim
             textPaint.textSize = 12 * style.unit
@@ -268,6 +319,7 @@ object PlanRenderer {
         c: Canvas, left: Float, top: Float, w: Float, h: Float,
         all: List<Item>, b: Box, view: PlanView, cam: Camera, selectedId: String?, style: PlanStyle, showDims: Boolean,
         memberColors: Map<String, Int>?,
+        overlay: Overlay?,
     ): List<Hit> {
         val u = style.unit
         val br = rectFor(b, view)
@@ -308,6 +360,28 @@ object PlanRenderer {
             stroke.color = if (it.isPanel) style.panelEdge else style.memberEdge
             c.drawRect(x0, y0, x1, y1, stroke)
             hits += Hit(it.id, floatArrayOf(x0, y0, x1, y0, x1, y1, x0, y1))
+        }
+
+        if (overlay != null) {
+            overlay.ghost?.let { g ->
+                val r = rectFor(g, view)
+                val a = (overlay.ghostAlpha * 255).toInt().coerceIn(0, 255)
+                fill.color = (overlay.ghostColor and 0x00FFFFFF) or (a shl 24)
+                c.drawRect(su(r.u0), sv(r.v1), su(r.u1), sv(r.v0), fill)
+                stroke.color = 0xFFFFFFFF.toInt()
+                stroke.strokeWidth = 1.5f * u
+                c.drawRect(su(r.u0), sv(r.v1), su(r.u1), sv(r.v0), stroke)
+            }
+            overlay.snaps?.forEachIndexed { i, pt ->
+                val (pu, pv) = when (view) {
+                    PlanView.FRONT -> pt.x to pt.z
+                    PlanView.SIDE -> pt.y to pt.z
+                    else -> pt.x to pt.y
+                }
+                val px = su(pu); val py = sv(pv)
+                overlay.snapOut?.add(floatArrayOf(px, py))
+                drawSnap(c, px, py, i == overlay.activeSnap, style)
+            }
         }
 
         if (showDims) {
@@ -353,6 +427,15 @@ object PlanRenderer {
             }
         }
         return hits
+    }
+
+    private fun drawSnap(c: Canvas, x: Float, y: Float, active: Boolean, style: PlanStyle) {
+        val u = style.unit
+        fill.color = if (active) 0xFFFFFFFF.toInt() else 0xFFFF7A1A.toInt()
+        c.drawCircle(x, y, if (active) 6.5f * u else 4f * u, fill)
+        stroke.color = if (active) 0xFFFF7A1A.toInt() else 0xAA000000.toInt()
+        stroke.strokeWidth = (if (active) 3f else 1f) * u
+        c.drawCircle(x, y, if (active) 9f * u else 4f * u, stroke)
     }
 
     /** Cota horizontal con flechas y texto centrado arriba de la línea. */

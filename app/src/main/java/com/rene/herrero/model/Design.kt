@@ -27,6 +27,12 @@ data class Box(
             y0 <= o.y1 + tol && o.y0 <= y1 + tol &&
             z0 <= o.z1 + tol && o.z0 <= z1 + tol
 
+    /** true si las cajas se enciman (una atraviesa a la otra) más de [tol] mm en los tres ejes. */
+    fun overlapsVolume(o: Box, tol: Double = 1.0): Boolean =
+        min(x1, o.x1) - max(x0, o.x0) > tol &&
+            min(y1, o.y1) - max(y0, o.y0) > tol &&
+            min(z1, o.z1) - max(z0, o.z0) > tol
+
     /**
      * true si las cajas se tocan cara con cara (no solo por una arista o esquina):
      * se tocan en los tres ejes y se enciman más de 1 mm en al menos dos.

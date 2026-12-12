@@ -57,6 +57,12 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -88,6 +94,8 @@ import com.rene.herrero.model.Member
 import com.rene.herrero.model.Panel
 import com.rene.herrero.model.Profile
 import com.rene.herrero.model.Templates
+import com.rene.herrero.model.Snapping
+import com.rene.herrero.model.Vec3
 import com.rene.herrero.model.fmt
 import com.rene.herrero.model.newId
 
@@ -105,11 +113,33 @@ fun InteractivePlan(
     modifier: Modifier = Modifier,
     resetKey: Any = 0,
     memberColors: Map<String, Int>? = null,
+    ghost: Box3? = null,
+    snaps: List<Vec3>? = null,
+    activeSnap: Int = -1,
+    onSnapTap: ((Int) -> Unit)? = null,
+    onDoubleTap: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current.density
     val hits = remember { arrayOf<List<Hit>>(emptyList()) }
+    val snapScreen = remember { mutableListOf<FloatArray>() }
     var camera by remember(view, resetKey) { mutableStateOf(Camera()) }
     val select by rememberUpdatedState(onSelect)
+    val snapTap by rememberUpdatedState(onSnapTap)
+    val dbl by rememberUpdatedState(onDoubleTap)
+    val placing = onSnapTap != null
+
+    // Animaciones de la pieza fantasma: parpadeo suave y deslizamiento al cambiar de imán
+    val alpha = if (ghost != null) {
+        val pulse = rememberInfiniteTransition(label = "fantasma")
+        pulse.animateFloat(
+            initialValue = 0.3f, targetValue = 0.75f,
+            animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "alpha",
+        ).value
+    } else 0.6f
+    val gx by animateFloatAsState((ghost?.x0 ?: 0.0).toFloat(), tween(220), label = "gx")
+    val gy by animateFloatAsState((ghost?.y0 ?: 0.0).toFloat(), tween(220), label = "gy")
+    val gz by animateFloatAsState((ghost?.z0 ?: 0.0).toFloat(), tween(220), label = "gz")
+
     Canvas(
         modifier
             .clip(RoundedCornerShape(16.dp))
@@ -128,14 +158,34 @@ fun InteractivePlan(
                     }
                 }
             }
-            .pointerInput(Unit) {
-                detectTapGestures { o -> select(hits[0].pick(o.x, o.y)) }
+            .pointerInput(placing) {
+                if (placing) {
+                    detectTapGestures(
+                        onDoubleTap = { dbl?.invoke() },
+                        onTap = { o ->
+                            var best = -1
+                            var bestD = (44f * density) * (44f * density)
+                            snapScreen.forEachIndexed { i, p ->
+                                val dx = p[0] - o.x; val dy = p[1] - o.y
+                                val d2 = dx * dx + dy * dy
+                                if (d2 < bestD) { bestD = d2; best = i }
+                            }
+                            if (best >= 0) snapTap?.invoke(best)
+                        },
+                    )
+                } else {
+                    detectTapGestures { o -> select(hits[0].pick(o.x, o.y)) }
+                }
             },
     ) {
+        val g = ghost?.let { Box3(gx.toDouble(), gy.toDouble(), gz.toDouble(), gx + it.sx, gy + it.sy, gz + it.sz) }
+        val overlay = if (g != null || snaps != null) {
+            Overlay(ghost = g, ghostAlpha = alpha, snaps = snaps, activeSnap = activeSnap, snapOut = snapScreen)
+        } else null
         drawIntoCanvas { c ->
             hits[0] = PlanRenderer.draw(
                 c.nativeCanvas, 0f, 0f, size.width, size.height, design, profileOf,
-                view, camera, selectedId, PlanStyle.screen(density), memberColors = memberColors,
+                view, camera, selectedId, PlanStyle.screen(density), memberColors = memberColors, overlay = overlay,
             )
         }
     }
@@ -255,6 +305,10 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
     var colored by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     var measuresOpen by remember { mutableStateOf(true) }
+    var ghost by remember { mutableStateOf<Member?>(null) }
+    var activeSnap by remember { mutableIntStateOf(-1) }
+    var placeIndex by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
     val profileOf = { id: String -> store.profile(id) }
     val template = Templates.byId(design.templateId)
     val settings = store.settings.value
@@ -265,6 +319,35 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
         design.members.associate { m -> m.id to TubeColors.of(report.groupOf[m.id]?.colorIndex ?: 0) }
     }
     fun edit(d: Design) = update(d, true)
+
+    val placing = ghost != null
+    val snapPoints = remember(design, placing) { if (placing) Snapping.points(design, profileOf) else emptyList() }
+    fun snapTo(i: Int, cycle: Boolean) {
+        val gm = ghost ?: return
+        if (i !in snapPoints.indices) return
+        val size = gm.copy(x = 0.0, y = 0.0, z = 0.0).box(store.profile(gm.profileId))
+        val options = Snapping.placements(snapPoints[i], size.sx, size.sy, size.sz, Snapping.boxes(design, profileOf))
+        if (options.isEmpty()) {
+            Toast.makeText(context, "Ahí no cabe sin atravesar otra pieza. Prueba otro punto.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val idx = if (cycle && i == activeSnap) placeIndex + 1 else if (i == activeSnap) placeIndex else 0
+        activeSnap = i
+        placeIndex = idx
+        ghost = Snapping.place(gm, options[idx % options.size])
+    }
+    fun commitGhost() {
+        val gm = ghost ?: return
+        edit(design.copy(members = design.members + gm))
+        selectedId = gm.id
+        ghost = null
+        activeSnap = -1
+        Toast.makeText(context, "${gm.name} colocada", Toast.LENGTH_SHORT).show()
+    }
+    fun changeGhost(m: Member) {
+        ghost = m
+        if (activeSnap >= 0) snapTo(activeSnap, cycle = false)
+    }
 
     val selMember = design.members.firstOrNull { it.id == selectedId }
     val selPanel = design.panels.firstOrNull { it.id == selectedId }
@@ -289,6 +372,11 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                 modifier = Modifier.fillMaxSize(),
                 resetKey = resetKey,
                 memberColors = if (colored) colors else null,
+                ghost = ghost?.let { it.box(store.profile(it.profileId)) },
+                snaps = if (placing) snapPoints else null,
+                activeSnap = activeSnap,
+                onSnapTap = if (placing) ({ i -> snapTo(i, cycle = true) }) else null,
+                onDoubleTap = if (placing) ({ commitGhost() }) else null,
             )
             Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
                 SmallRoundButton(onClick = { resetKey++ }) { Icon(Icons.Filled.Refresh, contentDescription = "Centrar vista") }
@@ -298,8 +386,11 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
             }
         }
         Text(
-            if (view == PlanView.ISO) "Un dedo gira · dos dedos acercan · toca una pieza para editarla"
-            else "Arrastra para mover · dos dedos acercan · toca una pieza para editarla",
+            when {
+                placing -> "Toca un punto naranja para pegar la pieza · doble toque para fijarla"
+                view == PlanView.ISO -> "Un dedo gira · dos dedos acercan · toca una pieza para editarla"
+                else -> "Arrastra para mover · dos dedos acercan · toca una pieza para editarla"
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -312,7 +403,21 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
             if (!settings.tipsSeen) {
                 item(key = "tips") { TipsCard { store.updateSettings { it.copy(tipsSeen = true) } } }
             }
-            item(key = "actions") {
+            ghost?.let { gm ->
+                item(key = "placing") {
+                    PlacementCard(
+                        m = gm,
+                        profiles = store.allProfiles,
+                        profile = store.profile(gm.profileId),
+                        snapped = activeSnap >= 0,
+                        onChange = { changeGhost(it) },
+                        onMove = { ghost = it },
+                        onPlace = { commitGhost() },
+                        onCancel = { ghost = null; activeSnap = -1 },
+                    )
+                }
+            }
+            if (!placing) item(key = "actions") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = { showAdd = true }, modifier = Modifier.weight(1f)) { Text("+ Barra") }
                     FilledTonalButton(onClick = {
@@ -456,8 +561,10 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
             countOf = { axis -> design.members.count { it.axis == axis } },
             onDismiss = { showAdd = false },
             onAdd = { m ->
-                edit(design.copy(members = design.members + m))
-                selectedId = m.id
+                selectedId = null
+                activeSnap = -1
+                placeIndex = 0
+                ghost = m
                 showAdd = false
             },
         )
@@ -764,6 +871,55 @@ private fun PanelEditor(
     }
 }
 
+/** Panel mientras se coloca una pieza fantasma. */
+@Composable
+private fun PlacementCard(
+    m: Member,
+    profiles: List<Profile>,
+    profile: Profile,
+    snapped: Boolean,
+    onChange: (Member) -> Unit,
+    onMove: (Member) -> Unit,
+    onPlace: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    var step by remember { mutableStateOf(10.0) }
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF12313D))) {
+        Column(Modifier.padding(14.dp)) {
+            Text("Colocando: ${m.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF8FDCFF))
+            Spacer(Modifier.height(4.dp))
+            listOf(
+                "1. Toca un punto naranja del mueble: la pieza se pega ahí.",
+                "2. Toca el mismo punto otra vez para cambiarla de lado.",
+                "3. Doble toque en el dibujo o «Colocar» para fijarla.",
+            ).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (!snapped) {
+                Text(
+                    "Tip: en la vista 3D es más fácil ver dónde queda.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(Axis.Z to "Vertical", Axis.X to "A lo largo", Axis.Y to "Al fondo").forEach { (a, label) ->
+                    FilterChip(selected = m.axis == a, onClick = { onChange(m.copy(axis = a)) }, label = { Text(label) })
+                }
+            }
+            ParamSlider("Largo", m.length, 20.0, 3000.0, { onChange(m.copy(length = it)) }, Modifier.fillMaxWidth())
+            Picker("Perfil", profiles, profile, { it.name }, { onChange(m.copy(profileId = it.id)) }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            NudgePad(step, { step = it }) { dx, dy, dz -> onMove(m.copy(x = m.x + dx, y = m.y + dy, z = m.z + dz)) }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Button(onClick = onPlace, modifier = Modifier.weight(1f)) { Text("Colocar") }
+                TextButton(onClick = onCancel) { Text("Cancelar") }
+            }
+        }
+    }
+}
+
 /** Opción grande y tocable de los diálogos. */
 @Composable
 private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
@@ -809,7 +965,7 @@ private fun AddBarDialog(
                 }
                 ChoiceRow("En la esquina (izquierda, frente, piso)", place == "origen") { place = "origen" }
                 Text(
-                    "Después la acomodas con las flechas de Mover.",
+                    "Después aparece como pieza fantasma: la pegas tocando los puntos naranjas y la fijas con doble toque.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),
@@ -841,7 +997,7 @@ private fun AddBarDialog(
                     Axis.Y -> "Travesaño"
                 }
                 onAdd(Member(newId("m"), "$base ${countOf(axis) + 1}", profile.id, axis, x, y, z, length))
-            }) { Text("Agregar") }
+            }) { Text("Elegir lugar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )

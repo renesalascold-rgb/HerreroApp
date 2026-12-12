@@ -12,10 +12,11 @@ private fun count(key: String, label: String, def: Int, min: Int, max: Int) =
  * Marco en forma de rectángulo vertical (en el plano Y–Z) a la altura x:
  * travesaño de piso, dos postes y travesaño superior entre largueros.
  */
-private fun Builder.frameLeg(name: String, x: Double, oy: Double, depth: Double, topZ: Double) {
+private fun Builder.frameLeg(name: String, x: Double, oy: Double, depth: Double, topZ: Double, postsToTop: Boolean = false) {
+    val postLen = if (postsToTop) topZ else topZ - s
     bar("$name: piso", Axis.Y, x, oy, 0.0, depth)
-    bar("$name: poste frente", Axis.Z, x, oy, s, topZ - s)
-    bar("$name: poste atrás", Axis.Z, x, oy + depth - s, s, topZ - s)
+    bar("$name: poste frente", Axis.Z, x, oy, s, postLen)
+    bar("$name: poste atrás", Axis.Z, x, oy + depth - s, s, postLen)
     bar("$name: travesaño sup.", Axis.Y, x, oy + s, topZ, depth - 2 * s)
 }
 
@@ -400,5 +401,239 @@ object MoreTemplates {
                 }
             }
         },
+        FurnitureTemplate(
+            "perchero_arbol", "Perchero de pie", "Recámara",
+            "Poste de tubo redondo con base en cruz y cuatro ganchos arriba.",
+            "tr_112_16",
+            listOf(
+                Param("alto", "Alto", 1750.0, 1200.0, 2000.0),
+                Param("base", "Ancho de la base", 500.0, 350.0, 700.0),
+                Param("gancho", "Largo de ganchos", 120.0, 60.0, 250.0),
+                Param("bajada", "Altura de ganchos desde arriba", 120.0, 40.0, 400.0),
+            ),
+            listOf(
+                "Una base de 50 cm es estable para 1.75 m de alto; si colgarás abrigos pesados, súbela a 60 cm o suelda placa abajo.",
+                "Tapa el tubo arriba con un tapón o una placa redonda soldada.",
+            ),
+        ) { b ->
+            val s = b.s
+            val a = b.v("base"); val h = b.v("alto"); val g = b.v("gancho")
+            val c = (a - s) / 2
+            b.bar("Base larga", Axis.X, 0.0, c, 0.0, a)
+            b.bar("Base corta frente", Axis.Y, c, 0.0, 0.0, c)
+            b.bar("Base corta atrás", Axis.Y, c, c + s, 0.0, a - c - s)
+            b.bar("Poste", Axis.Z, c, c, s, h - s)
+            val zg = h - b.v("bajada")
+            b.bar("Gancho der.", Axis.X, c + s, c, zg, g)
+            b.bar("Gancho izq.", Axis.X, c - g, c, zg, g)
+            b.bar("Gancho atrás", Axis.Y, c, c + s, zg - 60.0, g)
+            b.bar("Gancho frente", Axis.Y, c, c - g, zg - 60.0, g)
+        },
+        FurnitureTemplate(
+            "mesa_bistro", "Mesa bistró", "Mesas",
+            "Mesa chica de café con patas de tubo redondo y aro inferior.",
+            "tr_112_16",
+            tableParams(650.0, 650.0, 750.0, 25.0, 30.0, true, 180.0, false),
+            listOf("Para dos personas basta 60–70 cm por lado; para cuatro, 80 cm."),
+        ) { tableLike(it, "Madera", "Cubierta") },
+        FurnitureTemplate(
+            "taburete_redondo", "Taburete de tubo redondo", "Asientos",
+            "Banco alto de tubo redondo con reposapiés, estilo cafetería.",
+            "tr_1_18",
+            tableParams(340.0, 340.0, 650.0, 25.0, 0.0, true, 260.0, false),
+            listOf(
+                "El tubo redondo cal 18 es ligero: refuerza con el reposapiés y suelda todo el contorno de cada unión.",
+                "Para unir tubo redondo a tope, haz un corte de boca de pescado (media luna) para que asiente.",
+            ),
+        ) { tableLike(it, "Madera", "Asiento") },
+        FurnitureTemplate(
+            "barandal", "Barandal recto", "Estructuras",
+            "Barandal de postes y pasamanos de tubo redondo, con travesaños intermedios.",
+            "tr_112_16",
+            listOf(
+                Param("largo", "Largo", 2400.0, 600.0, 6000.0),
+                Param("alto", "Alto", 900.0, 600.0, 1200.0, help = "En balcones se recomienda 90 cm o más"),
+                count("postes", "Postes", 3, 2, 10),
+                count("travesanos", "Travesaños intermedios", 2, 0, 6),
+            ),
+            listOf(
+                "Separa los postes máximo 1.2–1.5 m.",
+                "Si hay niños, deja los huecos de máximo 10 cm (agrega más travesaños o barrotes).",
+                "Ancla cada poste con placa y taquetes expansivos; en losa delgada usa taquete químico.",
+            ),
+        ) { b ->
+            val s = b.s
+            val l = b.v("largo"); val h = b.v("alto")
+            val n = b.v("postes").roundToInt().coerceAtLeast(2)
+            val k = b.v("travesanos").roundToInt()
+            val xs = (0 until n).map { (l - s) * it / (n - 1) }
+            xs.forEachIndexed { i, x -> b.bar("Poste ${i + 1}", Axis.Z, x, 0.0, 0.0, h - s) }
+            b.bar("Pasamanos", Axis.X, 0.0, 0.0, h - s, l)
+            for (j in 1..k) {
+                val z = (h - s) * j / (k + 1) - s / 2
+                for (i in 0 until n - 1) {
+                    b.bar("Travesaño $j tramo ${i + 1}", Axis.X, xs[i] + s, 0.0, z, xs[i + 1] - xs[i] - s)
+                }
+            }
+        },
+        FurnitureTemplate(
+            "toallero", "Toallero de pie", "Recámara",
+            "Dos marcos laterales unidos por barras de tubo redondo para colgar toallas.",
+            "tr_1_18",
+            listOf(
+                Param("largo", "Largo", 650.0, 400.0, 1200.0),
+                Param("ancho", "Fondo", 300.0, 200.0, 450.0),
+                Param("alto", "Alto", 850.0, 600.0, 1200.0),
+                count("barras", "Barras", 3, 1, 6),
+            ),
+            listOf("Usa pintura epóxica o acero inoxidable: el baño tiene mucha humedad."),
+        ) { b ->
+            val s = b.s
+            val l = b.v("largo"); val w = b.v("ancho"); val h = b.v("alto")
+            b.frameLeg("Lado izq.", 0.0, 0.0, w, h - s, postsToTop = true)
+            b.frameLeg("Lado der.", l - s, 0.0, w, h - s, postsToTop = true)
+            val n = b.v("barras").roundToInt().coerceAtLeast(1)
+            for (i in 0 until n) {
+                val z = (h - 2 * s) * (i + 1) / (n + 1) + s / 2
+                val y = if (i % 2 == 0) 0.0 else w - s
+                b.bar("Barra ${i + 1}", Axis.X, s, y, z, l - 2 * s)
+            }
+        },
+        FurnitureTemplate(
+            "rack_bicis", "Soporte para bicicletas", "Exterior",
+            "Base de piso con ranuras para la rueda delantera y barra superior para recargar.",
+            "tr_1_18",
+            listOf(
+                count("lugares", "Lugares", 3, 1, 6),
+                Param("separacion", "Separación entre bicis", 380.0, 300.0, 600.0),
+                Param("ancho", "Fondo de la base", 500.0, 350.0, 700.0),
+                Param("alto", "Alto de la barra", 700.0, 500.0, 900.0),
+                Param("ranura", "Ancho de ranura (llanta)", 70.0, 40.0, 120.0),
+            ),
+            listOf("Mide tu llanta: urbana ~40 mm, montaña 55–65 mm. Deja 10–15 mm de holgura."),
+        ) { b ->
+            val s = b.s
+            val n = b.v("lugares").roundToInt().coerceAtLeast(1)
+            val sep = b.v("separacion"); val w = b.v("ancho"); val h = b.v("alto")
+            val gap = max(b.v("ranura"), 10.0)
+            val l = n * sep
+            b.ring(0.0, 0.0, l, w, 0.0, "Base")
+            val c = (w - s) / 2
+            b.bar("Poste izq.", Axis.Z, 0.0, c, s, h - 2 * s)
+            b.bar("Poste der.", Axis.Z, l - s, c, s, h - 2 * s)
+            b.bar("Barra superior", Axis.X, 0.0, c, h - s, l)
+            for (i in 0 until n) {
+                val xc = sep * i + sep / 2
+                b.bar("Ranura ${i + 1} izq.", Axis.Z, xc - gap / 2 - s, 0.0, s, 280.0)
+                b.bar("Ranura ${i + 1} der.", Axis.Z, xc + gap / 2, 0.0, s, 280.0)
+            }
+        },
+        FurnitureTemplate(
+            "perchero_pared", "Perchero de pared", "Recámara",
+            "Barra para atornillar a la pared con ganchos y repisa opcional arriba.",
+            "rs_12",
+            listOf(
+                Param("largo", "Largo", 800.0, 300.0, 1600.0),
+                count("ganchos", "Ganchos", 5, 2, 10),
+                Param("gancho", "Largo de ganchos", 100.0, 50.0, 200.0),
+                toggle("repisa", "Repisa arriba", true),
+                Param("fondo", "Fondo de repisa", 200.0, 120.0, 300.0),
+            ),
+            listOf(
+                "Con redondo sólido de 1/2\" los ganchos aguantan mochilas y abrigos.",
+                "Barrena la barra antes de soldar los ganchos para atornillarla a la pared.",
+            ),
+        ) { b ->
+            val s = b.s
+            val l = b.v("largo"); val g = b.v("gancho")
+            val n = b.v("ganchos").roundToInt().coerceAtLeast(1)
+            b.bar("Barra de pared", Axis.X, 0.0, 0.0, 0.0, l)
+            for (i in 1..n) {
+                val x = s + (l - 3 * s) * i / (n + 1)
+                b.bar("Gancho $i", Axis.Y, x, s, 0.0, g)
+                b.bar("Punta gancho $i", Axis.Z, x, s + g - s, s, 30.0)
+            }
+            if (b.on("repisa")) {
+                val f = b.v("fondo"); val zr = 250.0
+                b.bar("Soporte izq.", Axis.Z, 0.0, 0.0, s, zr - s)
+                b.bar("Soporte der.", Axis.Z, l - s, 0.0, s, zr - s)
+                b.bar("Ménsula izq.", Axis.Y, 0.0, 0.0, zr, f)
+                b.bar("Ménsula der.", Axis.Y, l - s, 0.0, zr, f)
+                b.panel("Repisa", "Madera", 0.0, 0.0, zr + s, l, f, 18.0)
+            }
+        },
+        FurnitureTemplate(
+            "banco_escalera", "Banco escalera", "Taller",
+            "Escalón de dos o tres niveles para alcanzar alacenas o trabajar en alto.",
+            "ptr_1_14",
+            listOf(
+                count("escalones", "Escalones", 2, 2, 4),
+                Param("ancho", "Ancho", 450.0, 300.0, 800.0),
+                Param("huella", "Fondo de cada escalón", 240.0, 180.0, 350.0),
+                Param("peralte", "Altura de cada escalón", 230.0, 150.0, 300.0),
+            ),
+            listOf(
+                "Usa PTR cal 14: carga el peso de una persona parada.",
+                "Pon antiderrapante en cada escalón y regatones de hule en las patas.",
+            ),
+        ) { b ->
+            val s = b.s
+            val n = b.v("escalones").roundToInt().coerceAtLeast(1)
+            val w = b.v("ancho"); val d = b.v("huella"); val ph = b.v("peralte")
+            for (i in 0 until n) {
+                val oy = d * i
+                val h = ph * (i + 1)
+                b.legs(0.0, oy, w, d, 0.0, h - s, "Escalón ${i + 1} pata")
+                b.ring(0.0, oy, w, d, h - s, "Escalón ${i + 1} marco")
+                b.panel("Huella ${i + 1}", "Madera", 0.0, oy, h, w, d, 18.0)
+            }
+        },
+        FurnitureTemplate(
+            "porta_garrafones", "Porta garrafones", "Almacenaje",
+            "Estante bajo para garrafones de 20 L, con niveles a la medida.",
+            "ptr_1_14",
+            listOf(
+                count("lugares", "Garrafones por nivel", 2, 1, 4),
+                count("niveles", "Niveles", 2, 1, 3),
+                Param("lugar", "Ancho por garrafón", 340.0, 280.0, 420.0, help = "Un garrafón de 20 L mide ~27 cm de diámetro"),
+                Param("separacion", "Altura entre niveles", 560.0, 450.0, 700.0, help = "El garrafón mide ~49 cm de alto"),
+            ),
+            listOf("Cada garrafón lleno pesa 20 kg: usa PTR cal 14 y triplay de 18 mm o placa en los niveles."),
+        ) { b ->
+            val s = b.s
+            val n = b.v("lugares").roundToInt().coerceAtLeast(1)
+            val lv = b.v("niveles").roundToInt().coerceAtLeast(1)
+            val l = n * b.v("lugar") + 2 * s
+            val w = b.v("lugar")
+            val sep = b.v("separacion")
+            val z0 = 80.0
+            val h = z0 + sep * (lv - 1) + s
+            b.legs(0.0, 0.0, l, w, 0.0, h)
+            for (i in 0 until lv) {
+                val z = z0 + sep * i
+                b.ringBetweenLegs(0.0, 0.0, l, w, z, "Nivel ${i + 1}")
+                b.panel("Nivel ${i + 1} tabla", "Triplay", s, 0.0, z + s, l - 2 * s, w, 18.0)
+            }
+        },
+        FurnitureTemplate(
+            "mesa_asador", "Mesa para asador", "Exterior",
+            "Mesa de trabajo para la parrilla con cubierta de placa y repisa abajo.",
+            "ptr_1_14",
+            tableParams(1000.0, 600.0, 850.0, 6.0, 0.0, true, 200.0, true),
+            listOf(
+                "Cubierta de placa de acero de 1/8\" o 3/16\": aguanta calor y se limpia fácil.",
+                "Pinta con esmalte para altas temperaturas cerca del asador.",
+            ),
+        ) { tableLike(it, "Placa de acero", "Cubierta") },
+        FurnitureTemplate(
+            "mueble_lavabo", "Mueble para lavabo", "Recámara",
+            "Base para lavabo de sobreponer con repisa para toallas.",
+            "tc_1_16",
+            tableParams(600.0, 460.0, 850.0, 25.0, 0.0, true, 150.0, true),
+            listOf(
+                "Altura cómoda con lavabo de sobreponer: 85–90 cm hasta el borde del lavabo.",
+                "Sella la madera con barniz marino o usa una cubierta de piedra; haz el hueco del lavabo con la plantilla que trae.",
+            ),
+        ) { tableLike(it, "Madera", "Cubierta") },
     )
 }

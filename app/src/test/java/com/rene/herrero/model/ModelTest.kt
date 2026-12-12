@@ -191,3 +191,34 @@ class TemplatesTest {
         assertEquals(1350.0 + 40.0, b.sy, 0.01)
     }
 }
+
+class SnappingTest {
+    private val p = ProfileCatalog.base.first { it.id == "ptr_1_14" }
+
+    @Test
+    fun emptyDesignSnapsToOrigin() {
+        val pts = Snapping.points(Design("x", "vacío"), { p })
+        assertEquals(listOf(Vec3(0.0, 0.0, 0.0)), pts)
+        val pl = Snapping.placements(pts[0], 100.0, 25.4, 25.4, emptyList())
+        assertEquals(4, pl.size) // las 4 que quedan sobre el piso
+        assertTrue(pl.all { it.z0 >= 0 })
+    }
+
+    @Test
+    fun legAttachesUnderRailEnd() {
+        // Larguero horizontal a 700 mm de alto; la pata nueva se pega en su esquina inferior
+        val rail = Member("r", "Larguero", p.id, Axis.X, 0.0, 0.0, 700.0, 1000.0)
+        val d = Design("x", "t", listOf(rail))
+        val leg = Member("n", "Pata", p.id, Axis.Z, 0.0, 0.0, 0.0, 700.0)
+        val size = leg.box(p)
+        val corner = Vec3(0.0, 0.0, 700.0)
+        val pl = Snapping.placements(corner, size.sx, size.sy, size.sz, Snapping.boxes(d) { p })
+        assertTrue(pl.isNotEmpty())
+        val best = pl.first()
+        // Nunca atraviesa el larguero y queda tocándolo cara con cara
+        assertTrue(!rail.box(p).overlapsVolume(best))
+        assertTrue(rail.box(p).facesTouch(best))
+        // La mejor opción queda debajo del larguero, apoyada en el piso
+        assertEquals(0.0, best.z0, 0.01)
+    }
+}

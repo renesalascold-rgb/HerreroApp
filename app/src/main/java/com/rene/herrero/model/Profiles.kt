@@ -70,7 +70,7 @@ data class Profile(
     /** Perfiles que se comportan como "cuadrados" y sirven para las plantillas. */
     val squareLike: Boolean
         get() = type == ProfileType.PTR_CUADRADO || type == ProfileType.CUADRADO_SOLIDO ||
-            type == ProfileType.TUBO_REDONDO
+            type == ProfileType.TUBO_REDONDO || type == ProfileType.REDONDO_SOLIDO
 
     val description: String
         get() = when (type) {
