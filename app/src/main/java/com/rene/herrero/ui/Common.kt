@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -50,49 +51,112 @@ import com.rene.herrero.model.Design
 import com.rene.herrero.model.Profile
 import com.rene.herrero.model.fmt
 
-val Orange = Color(0xFFFF7A1A)
+val Orange = Color(0xFFFF8A3D)
 
+/**
+ * Paleta "taller": grafito neutro (60 %), acero (30 %) y naranja de chispa solo para
+ * la acción principal y lo seleccionado (10 %).
+ */
 val HerreroColors = darkColorScheme(
     primary = Orange,
-    onPrimary = Color(0xFF1A0E05),
-    primaryContainer = Color(0xFF4A2A12),
-    onPrimaryContainer = Color(0xFFFFDCC4),
-    secondary = Color(0xFF9AA4AE),
-    onSecondary = Color(0xFF111417),
-    secondaryContainer = Color(0xFF2E3338),
-    onSecondaryContainer = Color(0xFFDDE3E9),
-    tertiary = Color(0xFFD9A066),
-    background = Color(0xFF141414),
-    onBackground = Color(0xFFE8E8E8),
-    surface = Color(0xFF141414),
-    onSurface = Color(0xFFE8E8E8),
-    surfaceVariant = Color(0xFF2A2A2A),
-    onSurfaceVariant = Color(0xFFBDBDBD),
-    surfaceContainerLowest = Color(0xFF0F0F0F),
-    surfaceContainerLow = Color(0xFF1A1A1A),
-    surfaceContainer = Color(0xFF1E1E1E),
-    surfaceContainerHigh = Color(0xFF242424),
-    surfaceContainerHighest = Color(0xFF2B2B2B),
-    outline = Color(0xFF5A5A5A),
-    outlineVariant = Color(0xFF3A3A3A),
+    onPrimary = Color(0xFF1B0D03),
+    primaryContainer = Color(0xFF2A2F35),
+    onPrimaryContainer = Color(0xFFF1F3F5),
+    secondary = Color(0xFFA9B6C3),
+    onSecondary = Color(0xFF12161A),
+    secondaryContainer = Color(0xFF2C343D),
+    onSecondaryContainer = Color(0xFFE3E9EF),
+    tertiary = Color(0xFFFFB27A),
+    onTertiary = Color(0xFF2A1404),
+    background = Color(0xFF111214),
+    onBackground = Color(0xFFECEDEF),
+    surface = Color(0xFF111214),
+    onSurface = Color(0xFFECEDEF),
+    surfaceVariant = Color(0xFF24272B),
+    onSurfaceVariant = Color(0xFF9CA3AB),
+    surfaceContainerLowest = Color(0xFF0B0C0D),
+    surfaceContainerLow = Color(0xFF16181A),
+    surfaceContainer = Color(0xFF1A1C1F),
+    surfaceContainerHigh = Color(0xFF1F2225),
+    surfaceContainerHighest = Color(0xFF272A2E),
+    outline = Color(0xFF3A3F45),
+    outlineVariant = Color(0xFF2A2E33),
     error = Color(0xFFFF6B6B),
 )
 
-/** Tipografía de la app (se ajusta en el rediseño). */
-val HerreroType = androidx.compose.material3.Typography()
+private val Fira = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(R.font.fira_regular, FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(R.font.fira_medium, FontWeight.Medium),
+    androidx.compose.ui.text.font.Font(R.font.fira_semibold, FontWeight.SemiBold),
+    androidx.compose.ui.text.font.Font(R.font.fira_bold, FontWeight.Bold),
+)
+
+/** Fira Sans: técnica y legible, con números tabulares para las medidas. */
+val HerreroType: androidx.compose.material3.Typography = run {
+    val base = androidx.compose.material3.Typography()
+    fun androidx.compose.ui.text.TextStyle.f(w: FontWeight? = null, ls: Double? = null) = copy(
+        fontFamily = Fira,
+        fontWeight = w ?: fontWeight,
+        letterSpacing = ls?.let { androidx.compose.ui.unit.TextUnit(it.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp) } ?: letterSpacing,
+        fontFeatureSettings = "tnum",
+    )
+    androidx.compose.material3.Typography(
+        displayLarge = base.displayLarge.f(FontWeight.Bold), displayMedium = base.displayMedium.f(FontWeight.Bold), displaySmall = base.displaySmall.f(FontWeight.Bold),
+        headlineLarge = base.headlineLarge.f(FontWeight.Bold, -0.5), headlineMedium = base.headlineMedium.f(FontWeight.Bold, -0.3), headlineSmall = base.headlineSmall.f(FontWeight.SemiBold, -0.2),
+        titleLarge = base.titleLarge.f(FontWeight.SemiBold, -0.2), titleMedium = base.titleMedium.f(FontWeight.SemiBold, 0.0), titleSmall = base.titleSmall.f(FontWeight.SemiBold, 0.0),
+        bodyLarge = base.bodyLarge.f(ls = 0.1), bodyMedium = base.bodyMedium.f(ls = 0.1), bodySmall = base.bodySmall.f(ls = 0.2),
+        labelLarge = base.labelLarge.f(FontWeight.SemiBold, 0.1), labelMedium = base.labelMedium.f(FontWeight.Medium, 0.3), labelSmall = base.labelSmall.f(FontWeight.Medium, 0.4),
+    )
+}
+
+/** Encabezado de sección: pequeño, en mayúsculas y gris, para ordenar sin gritar. */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text.uppercase(), style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+        )
+        action?.invoke()
+    }
+}
+
+/** Dato grande con su etiqueta (resúmenes de cortes y tubos). */
+@Composable
+fun Metric(value: String, label: String, modifier: Modifier = Modifier, accent: Boolean = false) {
+    Column(
+        modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(value, style = MaterialTheme.typography.titleLarge, color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+    }
+}
+
+/** Tarjeta plana con borde fino: la superficie estándar de la app. */
+@Composable
+fun Panel(modifier: Modifier = Modifier, padding: androidx.compose.ui.unit.Dp = 16.dp, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) { Column(Modifier.padding(padding), content = content) }
+}
 
 /** Tema de HerreroApp: úsalo alrededor de cualquier pantalla. */
 @Composable
 fun HerreroTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = HerreroColors, shapes = HerreroShapes, typography = HerreroType, content = content)
+    MaterialTheme(colorScheme = HerreroColors, shapes = HerreroShapes, typography = HerreroType) {
+        androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground, content = content)
+    }
 }
 
 val HerreroShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(26.dp),
 )
 
 /** Ilustración de cada tema de la guía (dibujadas en art/illustrations.py). */
@@ -173,6 +237,13 @@ fun NumberField(
         suffix = if (suffix.isNotEmpty()) ({ Text(if (isLength) u.suffix else suffix) }) else null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        textStyle = MaterialTheme.typography.titleMedium,
+        shape = MaterialTheme.shapes.small,
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
         modifier = modifier,
     )
 }
@@ -199,19 +270,10 @@ fun ParamSlider(
 ) {
     Column(modifier.padding(vertical = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                if (unit == "mm" && Units.unit != LengthUnit.MM) {
-                    Text(
-                        "${Math.round(value)} mm",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             NumberField(
                 "", value, { v -> if (v in min..max) onValue(v) },
-                Modifier.width(if (integer) 96.dp else 124.dp), suffix = unit,
+                Modifier.width(if (integer) 92.dp else 112.dp), suffix = unit,
             )
         }
         androidx.compose.material3.Slider(
@@ -219,6 +281,11 @@ fun ParamSlider(
             onValueChange = { onValue(snapValue(it.toDouble(), min, max, integer)) },
             valueRange = min.toFloat()..max.toFloat(),
             steps = if (integer) ((max - min).toInt().coerceIn(0, 30) - 1).coerceAtLeast(0) else 0,
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                activeTickColor = MaterialTheme.colorScheme.onPrimary,
+                inactiveTickColor = MaterialTheme.colorScheme.outline,
+            ),
         )
         if (help.isNotEmpty()) {
             Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -257,13 +324,7 @@ fun <T> Picker(
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(top = 12.dp, bottom = 6.dp),
-    )
+    SectionLabel(text, modifier.padding(top = 10.dp, bottom = 4.dp))
 }
 
 /** Miniatura del diseño en 3D, sin cotas. */

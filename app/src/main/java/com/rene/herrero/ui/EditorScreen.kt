@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
@@ -266,8 +267,8 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás") }
             },
             actions = {
-                IconButton(onClick = { doUndo() }, enabled = canUndo) { Text("↶", fontSize = 22.sp) }
-                IconButton(onClick = { doRedo() }, enabled = canRedo) { Text("↷", fontSize = 22.sp) }
+                IconButton(onClick = { doUndo() }, enabled = canUndo) { Icon(HIcons.Undo, contentDescription = "Deshacer") }
+                IconButton(onClick = { doRedo() }, enabled = canRedo) { Icon(HIcons.Redo, contentDescription = "Rehacer") }
                 IconButton(onClick = { showRename = true }) { Icon(Icons.Filled.Edit, contentDescription = "Renombrar") }
                 IconButton(onClick = { pdfLauncher.launch(design.name.replace(Regex("[^A-Za-z0-9áéíóúñÁÉÍÓÚÑ _-]"), "") + " - plano.pdf") }) {
                     Icon(Icons.Filled.Share, contentDescription = "Exportar PDF")
@@ -275,9 +276,18 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
             },
             windowInsets = WindowInsets(0.dp),
         )
-        androidx.compose.material3.ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+        androidx.compose.material3.PrimaryTabRow(
+            selectedTabIndex = tab,
+            containerColor = MaterialTheme.colorScheme.background,
+            divider = { androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
+        ) {
             listOf("Plano", "Tubos", "Cortes", "Armado", "Notas").forEachIndexed { i, label ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+                Tab(
+                    selected = tab == i, onClick = { tab = i },
+                    text = { Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1) },
+                    selectedContentColor = MaterialTheme.colorScheme.onSurface,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         when (tab) {
@@ -320,6 +330,8 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
     var explode by remember { mutableStateOf(0f) }
     var showDims3d by remember { mutableStateOf(true) }
     var showWelds by remember { mutableStateOf(false) }
+    var showExplode by remember { mutableStateOf(false) }
+    var layersMenu by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     var showAddHw by remember { mutableStateOf(false) }
     val arInfo = rememberArAvailability()
@@ -373,19 +385,45 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
     val selHw = design.hardware.firstOrNull { it.id == selectedId }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            PlanView.values().forEach { v ->
-                FilterChip(selected = view == v, onClick = { view = v }, label = { Text(v.label) })
+        // Vista (segmentos) + capas en un menú: menos botones a la vista
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                val views = PlanView.values()
+                views.forEachIndexed { i, v ->
+                    androidx.compose.material3.SegmentedButton(
+                        selected = view == v,
+                        onClick = { view = v },
+                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, views.size),
+                        icon = {},
+                        colors = androidx.compose.material3.SegmentedButtonDefaults.colors(
+                            activeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            activeContentColor = MaterialTheme.colorScheme.onSurface,
+                            inactiveContainerColor = Color.Transparent,
+                            inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            activeBorderColor = MaterialTheme.colorScheme.outline,
+                            inactiveBorderColor = MaterialTheme.colorScheme.outline,
+                        ),
+                    ) { Text(if (v == PlanView.ISO) "3D" else v.label, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+                }
             }
-            FilterChip(selected = colored, onClick = { colored = !colored }, label = { Text("Colores") })
-            FilterChip(selected = showDims3d, onClick = { showDims3d = !showDims3d }, label = { Text("Cotas") })
-            FilterChip(selected = showWelds, onClick = { showWelds = !showWelds }, label = { Text("Soldaduras") })
+            Box {
+                IconButton(onClick = { layersMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Capas del dibujo") }
+                androidx.compose.material3.DropdownMenu(expanded = layersMenu, onDismissRequest = { layersMenu = false }) {
+                    @Composable
+                    fun toggle(label: String, on: Boolean, flip: () -> Unit) = androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(label) },
+                        onClick = flip,
+                        trailingIcon = { androidx.compose.material3.Checkbox(checked = on, onCheckedChange = null) },
+                    )
+                    toggle("Colores por corte", colored) { colored = !colored }
+                    toggle("Cotas generales", showDims3d) { showDims3d = !showDims3d }
+                    toggle("Puntos de soldadura", showWelds) { showWelds = !showWelds }
+                    toggle("Vista explosionada", showExplode) { showExplode = !showExplode; if (!showExplode) explode = 0f }
+                }
+            }
         }
         val joints = remember(design, showWelds) { if (showWelds) com.rene.herrero.model.weldJoints(design, profileOf) else null }
-        Box(Modifier.fillMaxWidth().height(if (big) 460.dp else 280.dp).padding(horizontal = 12.dp)) {
+        Box(Modifier.fillMaxWidth().height(if (big) 460.dp else 300.dp).padding(horizontal = 12.dp)) {
             InteractivePlan(
                 design = design,
                 profileOf = profileOf,
@@ -422,11 +460,11 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
-        if (!placing) {
+        if (!placing && showExplode) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Explosionada", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(92.dp))
+                Text("Separar piezas", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(104.dp))
                 androidx.compose.material3.Slider(value = explode, onValueChange = { explode = it }, modifier = Modifier.weight(1f))
             }
         }
@@ -454,9 +492,13 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
             }
             if (!placing) item(key = "real3d") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.Button(onClick = onRealistic, modifier = Modifier.weight(1f)) { Text("Vista realista") }
+                    FilledTonalButton(onClick = onRealistic, modifier = Modifier.weight(1f)) {
+                        Icon(HIcons.Cube, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Vista realista")
+                    }
                     if (arInfo.supported) {
-                        androidx.compose.material3.Button(onClick = onAr, modifier = Modifier.weight(1f)) { Text("Ver en mi cuarto") }
+                        OutlinedButton(onClick = onAr, modifier = Modifier.weight(1f)) { Text("Ver en mi cuarto") }
                     }
                 }
                 if (arInfo.checked && !arInfo.supported) {
@@ -563,13 +605,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                 }
             }
             item(key = "pieces_title") {
-                Text(
-                    "Barras (${design.members.size})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                SectionLabel("Barras (${design.members.size})")
             }
             items(design.members, key = { it.id }) { m ->
                 val g = report.groupOf[m.id]
@@ -585,13 +621,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
             }
             if (design.panels.isNotEmpty()) {
                 item(key = "panels_title") {
-                    Text(
-                        "Tableros (${design.panels.size})",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                    SectionLabel("Tableros (${design.panels.size})")
                 }
                 items(design.panels, key = { it.id }) { p ->
                     PieceRow(
@@ -680,27 +710,24 @@ private fun axisWord(a: Axis) = when (a) {
 private fun SmallRoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier.padding(2.dp).size(36.dp).clip(RoundedCornerShape(50))
-            .background(Color(0xCC1E1E1E)).clickable(onClick = onClick),
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
 
 @Composable
 private fun TipsCard(onDismiss: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.padding(14.dp)) {
-            Text("Cómo usar el diseñador", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            listOf(
-                "Gira el mueble con un dedo y acércalo con dos.",
-                "Mueve los deslizadores de Medidas y el mueble cambia al instante.",
-                "Toca una pieza para editarla: muévela con las flechas o cambia su largo.",
-                "Con + Barra eliges si va vertical u horizontal y dónde se pega.",
-                "¿Te equivocaste? ↶ deshace y ↷ rehace.",
-                "En la pestaña Tubos ves cuántos tubos comprar y cómo cortarlos.",
-            ).forEach { Text("• $it", Modifier.padding(vertical = 2.dp)) }
-            Spacer(Modifier.height(6.dp))
-            FilledTonalButton(onClick = onDismiss) { Text("Entendido") }
+    Panel(padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Primeros pasos", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = onDismiss) { Text("Listo") }
+        }
+        listOf(
+            "Toca una pieza para moverla o cambiar su largo.",
+            "Cambia las medidas abajo y el mueble se ajusta solo.",
+            "En Tubos ves cuántos tramos comprar; en Cortes, el plano para la herrería.",
+        ).forEach {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 2.dp))
         }
     }
 }
@@ -834,7 +861,7 @@ private fun EditorCard(title: String, onClose: () -> Unit, badge: (@Composable (
                     badge()
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Cerrar") }
             }
             content()

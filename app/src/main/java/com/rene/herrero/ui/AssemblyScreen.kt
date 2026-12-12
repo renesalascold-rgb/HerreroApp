@@ -45,6 +45,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -103,17 +104,17 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("$done de ${steps.size} pasos hechos", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
         }
-        LinearProgressIndicator(progress = { done / steps.size.toFloat() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+        LinearProgressIndicator(progress = { done / steps.size.toFloat() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(6.dp).clip(RoundedCornerShape(3.dp)), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {})
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                Column(Modifier.padding(16.dp).fillMaxWidth()) {
-                    Text("Paso ${index + 1} de ${steps.size} · ${step.kind.label}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    Text("${step.kind.emoji} ${step.title}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Panel {
+                Column(Modifier.fillMaxWidth()) {
+                    Text("Paso ${index + 1} de ${steps.size} · ${step.kind.label}".uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+                    Text(step.title, style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(6.dp))
                     Text(step.detail, style = MaterialTheme.typography.bodyLarge)
                     if (step.notes.isNotBlank()) {
-                        Text("📝 ${step.notes}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                        Text("Nota: ${step.notes}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                     }
                     if (step.welds) {
                         Text("Los puntos amarillos son las uniones a soldar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
@@ -132,25 +133,25 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val h = 52.dp
-                OutlinedButton(onClick = { go(-1) }, enabled = index > 0, modifier = Modifier.weight(1f).heightIn(min = h)) { Text("◀ Anterior") }
+                OutlinedButton(onClick = { go(-1) }, enabled = index > 0, modifier = Modifier.weight(1f).heightIn(min = h)) { Text("Anterior") }
                 Button(onClick = {
                     if (step.id !in design.stepsDone) update(design.copy(stepsDone = design.stepsDone + step.id))
                     go(1)
                 }, enabled = index < steps.size - 1 || step.id !in design.stepsDone, modifier = Modifier.weight(1f).heightIn(min = h)) {
-                    Text(if (index < steps.size - 1) "Hecho, siguiente ▶" else "Terminar")
+                    Text(if (index < steps.size - 1) "Hecho, siguiente" else "Terminar")
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Text("Todos los pasos", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            SectionLabel("Todos los pasos")
             steps.forEachIndexed { i, st ->
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp))
-                        .background(if (i == index) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                        .background(if (i == index) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                         .clickable { index = i }.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(if (st.id in design.stepsDone) "✓" else "${i + 1}", fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
-                    Text("${st.kind.emoji} ${st.title}", modifier = Modifier.weight(1f))
+                    Text(st.title, modifier = Modifier.weight(1f), color = if (st.id in design.stepsDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
@@ -183,7 +184,7 @@ private fun StepsEditor(steps: List<AssemblyStep>, onSave: (List<AssemblyStep>) 
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}. ${st.kind.emoji}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("${i + 1}. ${st.kind.label}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         TextButton(onClick = { if (i > 0) commit(list.toMutableList().apply { add(i - 1, removeAt(i)) }) }, enabled = i > 0) { Text("▲") }
                         TextButton(onClick = { if (i < list.size - 1) commit(list.toMutableList().apply { add(i + 1, removeAt(i)) }) }, enabled = i < list.size - 1) { Text("▼") }
                         TextButton(onClick = { commit(list.filterIndexed { j, _ -> j != i }) }) { Text("Borrar", color = MaterialTheme.colorScheme.error) }

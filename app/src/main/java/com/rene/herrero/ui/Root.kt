@@ -30,18 +30,14 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 
 private val tabs = listOf(
     Tab("proyectos", "Proyectos", Icons.Filled.Home, listOf("proyectos", "ajustes")),
-    Tab("plantillas", "Plantillas", Icons.Filled.Build, listOf("plantilla")),
-    Tab("materiales", "Materiales", Icons.Filled.ShoppingCart, listOf("materiales")),
-    Tab("guia", "Guía", Icons.Filled.Info, listOf("guia", "ajuste")),
+    Tab("plantillas", "Plantillas", HIcons.Grid, listOf("plantilla")),
+    Tab("materiales", "Materiales", HIcons.Stock, listOf("materiales")),
+    Tab("guia", "Guía", HIcons.Book, listOf("guia", "ajuste")),
 )
 
 @Composable
 fun HerreroRoot(store: AppStore) {
-    MaterialTheme(
-        colorScheme = HerreroColors,
-        shapes = HerreroShapes,
-        typography = HerreroType,
-    ) {
+    HerreroTheme {
     run {
         val nav = rememberNavController()
         val context = androidx.compose.ui.platform.LocalContext.current
@@ -60,9 +56,16 @@ fun HerreroRoot(store: AppStore) {
         Scaffold(
             bottomBar = {
                 if (showBar) {
-                    NavigationBar {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
                         tabs.forEach { tab ->
                             NavigationBarItem(
+                                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
                                 selected = tab.prefixes.any { current.startsWith(it) },
                                 onClick = {
                                     nav.navigate(tab.route) {

@@ -110,28 +110,34 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: ()
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "summary") {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.padding(14.dp).fillMaxWidth()) {
-                    Text("Plano de cortes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(6.dp))
-                    Stat("Peso total del mueble", kg(order.totalKg), bold = true)
-                    Stat("Acero", kg(order.steelKg))
-                    if (order.wood.isNotEmpty()) Stat("Tableros", kg(order.woodKg))
-                    Stat("Tubos a comprar", "${report.barsToBuy} de ${Units.len(settings.stock)}")
-                    sheets.forEach { g -> Stat("${g.material} ${Units.len(g.thickness)}", "${g.sheets.size} hoja${if (g.sheets.size == 1) "" else "s"}") }
-                    Stat("Uniones a soldar", "${report.joints}")
-                    if (report.hasPrices) Stat("Costo estimado de material", money(report.totalCost), bold = true)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { sharePlanPdf(context, design, store) }, modifier = Modifier.weight(1f)) { Text("Compartir") }
-                        OutlinedButton(onClick = onSavePdf, modifier = Modifier.weight(1f)) { Text("Guardar PDF") }
-                    }
-                    Text(
-                        "Compartir abre WhatsApp, correo o Drive con el PDF del plano y la tabla de pedido.",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+            Panel {
+                Text("Plano de cortes", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Todo lo que necesitas pedir y cortar para este mueble.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Metric("${report.barsToBuy}", "tubos de ${Units.len(settings.stock)}", Modifier.weight(1f), accent = true)
+                    Metric("${sheets.sumOf { it.sheets.size }}", "hojas de tablero", Modifier.weight(1f))
+                    Metric("${report.joints}", "uniones a soldar", Modifier.weight(1f))
                 }
+                Spacer(Modifier.height(10.dp))
+                Stat("Peso total", kg(order.totalKg), bold = true)
+                Stat("Acero", kg(order.steelKg))
+                if (order.wood.isNotEmpty()) Stat("Tableros", kg(order.woodKg))
+                sheets.forEach { g -> Stat("${g.material} ${Units.len(g.thickness)}", "${g.sheets.size} hoja${if (g.sheets.size == 1) "" else "s"}") }
+                if (report.hasPrices) Stat("Costo estimado de material", money(report.totalCost), bold = true)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { sharePlanPdf(context, design, store) }, modifier = Modifier.weight(1f)) { Text("Compartir PDF") }
+                    OutlinedButton(onClick = onSavePdf, modifier = Modifier.weight(1f)) { Text("Guardar PDF") }
+                }
+                Text(
+                    "Mándalo por WhatsApp o correo a la herrería: lleva el plano y la tabla de pedido.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
         }
 
@@ -144,15 +150,15 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: ()
 
         if (report.profiles.isNotEmpty()) {
             item(key = "bars_hdr") {
-                Text("Barras de metal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                SectionLabel("Barras de metal")
             }
             report.profiles.forEach { pr ->
                 item(key = "bars_" + pr.profile.id) {
                     val density = LocalDensity.current.density
                     val cuts = remember(design) { design.members.associate { it.id to (it.cutA to it.cutB) } }
-                    Card {
-                        Column(Modifier.padding(12.dp).fillMaxWidth()) {
-                            Text(pr.profile.name, fontWeight = FontWeight.SemiBold)
+                    Panel(padding = 12.dp) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(pr.profile.name, style = MaterialTheme.typography.titleSmall)
                             Text(
                                 "${pr.barsToBuy} tubo${if (pr.barsToBuy == 1) "" else "s"} de ${Units.len(pr.stock)} · ${kg(pr.weightKg)}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -175,7 +181,7 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: ()
                             }
                             if (pr.oversize.isNotEmpty()) {
                                 Text(
-                                    "⚠ Piezas más largas que un tubo (${pr.oversize.joinToString { Units.len(it) }}): hay que empalmar.",
+                                    "Piezas más largas que un tubo (${pr.oversize.joinToString { Units.len(it) }}): hay que empalmar.",
                                     color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -188,7 +194,7 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: ()
 
         item(key = "order_hdr") {
             Column(Modifier.padding(top = 6.dp)) {
-                Text("Tabla de pedido", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                SectionLabel("Tabla de pedido")
                 Text(
                     "Enséñala en la herrería o la maderería. Toca una pieza para tacharla cuando la cortes.",
                     style = MaterialTheme.typography.bodySmall,
@@ -258,7 +264,7 @@ private fun SheetSettings(store: AppStore) {
     Column(Modifier.padding(top = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Hojas de tablero", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                SectionLabel("Hojas de tablero")
                 Text(
                     "Hoja de ${Units.num(s.sheetLength)} × ${Units.len(s.sheetWidth)} · sierra ${Units.len(s.saw)} · " +
                         if (s.grain) "respetando veta" else "sin veta",
@@ -287,13 +293,13 @@ private fun SheetSettings(store: AppStore) {
 
 @Composable
 private fun SheetGroupCard(g: SheetGroup, tagOf: Map<String, String>, grain: Boolean) {
-    Card {
-        Column(Modifier.padding(12.dp).fillMaxWidth()) {
-            Text("${g.material} de ${Units.len(g.thickness)}", fontWeight = FontWeight.SemiBold)
+    Panel(padding = 12.dp) {
+        Column(Modifier.fillMaxWidth()) {
+            Text("${g.material} de ${Units.len(g.thickness)}", style = MaterialTheme.typography.titleSmall)
             Text(
                 "${g.sheets.size} hoja${if (g.sheets.size == 1) "" else "s"} · desperdicio ${Math.round(g.wastePct)} %",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             g.sheets.forEachIndexed { i, sh ->
                 Text("Hoja ${i + 1} · desperdicio ${Math.round(sh.wastePct)} %", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))

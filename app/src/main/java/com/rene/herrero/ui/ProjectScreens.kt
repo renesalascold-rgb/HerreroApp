@@ -3,6 +3,7 @@
 package com.rene.herrero.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,7 +87,7 @@ fun ProjectsScreen(
     var toDelete by remember { mutableStateOf<Design?>(null) }
     val profileOf = { id: String -> store.profile(id) }
     val quick = remember {
-        listOf("mesa_comedor", "banco", "librero", "base_cama", "escritorio", "perchero").mapNotNull { id ->
+        listOf("mesa_comedor", "escritorio", "librero", "carrito_servicio", "banco_alto", "base_cama").mapNotNull { id ->
             Templates.byId(id)?.let { t ->
                 val g = t.generate(t.defaults(), store.profile(t.defaultProfileId))
                 t to Design("q_" + t.id, t.name, g.members, emptyList())
@@ -118,10 +119,10 @@ fun ProjectsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Tag("${store.designs.size} proyecto${if (store.designs.size == 1) "" else "s"}")
-                            Tag("Guía de soldadura", Modifier.clickable(onClick = onGuide), MaterialTheme.colorScheme.primaryContainer)
-                        }
+                        Text(
+                            "${store.designs.size} proyecto${if (store.designs.size == 1) "" else "s"} · ${Templates.all.size} plantillas",
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -132,8 +133,6 @@ fun ProjectsScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                     ) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("⬆", style = MaterialTheme.typography.headlineSmall)
-                            Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("Hay una versión nueva: ${r.versionName}", fontWeight = FontWeight.Bold)
                                 Text("Toca para descargarla e instalarla", style = MaterialTheme.typography.bodySmall)
@@ -144,7 +143,7 @@ fun ProjectsScreen(
             }
             item(key = "quick_title") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Empieza con una plantilla", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    SectionLabel("Empieza con una plantilla", Modifier.weight(1f))
                     TextButton(onClick = onTemplates) { Text("Ver todas") }
                 }
             }
@@ -155,11 +154,12 @@ fun ProjectsScreen(
                 ) {
                     items(quick, key = { it.first.id }) { (t, d) ->
                         Column(
-                            Modifier.width(132.dp).clip(RoundedCornerShape(16.dp))
+                            Modifier.width(140.dp).clip(MaterialTheme.shapes.medium)
                                 .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
                                 .clickable { onTemplate(t.id) },
                         ) {
-                            Box(Modifier.fillMaxWidth().height(96.dp).background(cardGradient())) {
+                            Box(Modifier.fillMaxWidth().height(104.dp).background(cardGradient())) {
                                 DesignThumb(d, profileOf, Modifier.fillMaxSize().padding(8.dp))
                             }
                             Text(
@@ -190,10 +190,7 @@ fun ProjectsScreen(
                 }
             } else {
                 item(key = "list_title") {
-                    Text(
-                        "Tus proyectos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 16.dp, top = 6.dp),
-                    )
+                    SectionLabel("Tus proyectos", Modifier.padding(horizontal = 16.dp))
                 }
                 items(store.designs, key = { it.id }) { d ->
                     ProjectCard(
@@ -239,7 +236,7 @@ fun ProjectsScreen(
 /** Fondo de las miniaturas: carbón con un brillo naranja tenue. */
 @Composable
 fun cardGradient(): Brush = Brush.radialGradient(
-    0f to Color(0xFF3A2414),
+    0f to Color(0xFF262B31),
     1f to MaterialTheme.colorScheme.surfaceContainerLowest,
 )
 
@@ -254,25 +251,27 @@ private fun ProjectCard(
 ) {
     var menu by remember { mutableStateOf(false) }
     val b = d.bounds(profileOf)
-    Card(modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    androidx.compose.material3.Surface(
+        modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(width = 120.dp, height = 104.dp).background(cardGradient())) {
+            Box(Modifier.size(width = 112.dp, height = 96.dp).background(cardGradient())) {
                 DesignThumb(d, profileOf, Modifier.fillMaxSize().padding(6.dp))
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                Text(d.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(d.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (b != null) {
-                    Text(
-                        Units.dims(b.sx, b.sy, b.sz),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Text(Units.dims(b.sx, b.sy, b.sz), style = MaterialTheme.typography.bodyMedium)
                 }
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Tag("${d.members.size} barras")
-                    Tag(SimpleDateFormat("d MMM", Locale("es", "MX")).format(Date(d.updatedAt)))
-                }
+                Text(
+                    "${d.members.size} barras · ${SimpleDateFormat("d MMM", Locale("es", "MX")).format(Date(d.updatedAt))}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Opciones") }
@@ -298,7 +297,7 @@ fun TemplatesScreen(store: AppStore, onPick: (String) -> Unit) {
     var category by remember { mutableStateOf("Todas") }
     val profileOf = { id: String -> store.profile(id) }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Plantillas", fontWeight = FontWeight.Bold) }, windowInsets = WindowInsets(0.dp))
+        TopAppBar(title = { Text("Plantillas") }, windowInsets = WindowInsets(0.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -314,17 +313,23 @@ fun TemplatesScreen(store: AppStore, onPick: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(previews.filter { category == "Todas" || it.first.category == category }, key = { it.first.id }) { (t, d, b) ->
-                Card(Modifier.fillMaxWidth().clickable { onPick(t.id) }) {
+                androidx.compose.material3.Surface(
+                    Modifier.fillMaxWidth().clickable { onPick(t.id) },
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) { Column {
                     Box(Modifier.fillMaxWidth().aspectRatio(1.2f).background(cardGradient())) {
                         DesignThumb(d, profileOf, Modifier.fillMaxSize().padding(10.dp))
-                        Tag(
-                            t.category,
-                            Modifier.align(Alignment.TopStart).padding(8.dp),
-                            MaterialTheme.colorScheme.primaryContainer,
-                        )
+                        val badge = when {
+                            t.params.any { it.motion } -> "Con mecanismo"
+                            d.hardware.any { it.type.name.startsWith("RODAJA") } -> "Con ruedas"
+                            else -> null
+                        }
+                        if (badge != null) Tag(badge, Modifier.align(Alignment.TopStart).padding(8.dp), MaterialTheme.colorScheme.secondaryContainer)
                     }
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                        Text(t.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(t.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (b != null) {
                             Text(
                                 Units.dims(b.sx, b.sy, b.sz),
@@ -333,7 +338,7 @@ fun TemplatesScreen(store: AppStore, onPick: (String) -> Unit) {
                             )
                         }
                     }
-                }
+                } }
             }
         }
     }
