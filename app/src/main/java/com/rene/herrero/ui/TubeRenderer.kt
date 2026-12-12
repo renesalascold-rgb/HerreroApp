@@ -201,7 +201,7 @@ object TubeRenderer {
             if (id.isNotEmpty() && id == selectedId) selectedPath = front
 
             val letter = labelOf(id)
-            val full = "$letter ${fmt(len)}"
+            val full = "$letter ${Units.num(len)}"
             val label = when {
                 text.measureText(full) < pw - 6 * u -> full
                 text.measureText(letter) < pw - 3 * u -> letter
@@ -235,7 +235,7 @@ object TubeRenderer {
             }
             c.restore()
             val left2 = bar.leftover
-            val msg = if (left2 >= USEFUL_LEFTOVER) "sobra ${fmt(left2)}" else "${fmt(left2)} ✕"
+            val msg = if (left2 >= USEFUL_LEFTOVER) "sobra ${Units.len(left2)}" else "${Units.num(left2)} ✕"
             text.textSize = min(10.5f * u, fh * 0.6f)
             if (text.measureText(msg) < xEnd - x - 6 * u) {
                 text.color = if (round) st.text else lighten(st.steel, 0.85f)

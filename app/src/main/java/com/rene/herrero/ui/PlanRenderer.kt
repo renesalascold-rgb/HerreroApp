@@ -307,7 +307,7 @@ object PlanRenderer {
             textPaint.textSize = 12 * style.unit
             textPaint.textAlign = Paint.Align.LEFT
             c.drawText(
-                "${fmt(b.sx)} × ${fmt(b.sy)} × ${fmt(b.sz)} mm  (largo × fondo × alto)",
+                "${Units.dims(b.sx, b.sy, b.sz)}  (largo × fondo × alto)",
                 left + 10 * style.unit, top + h - 10 * style.unit, textPaint,
             )
         }
@@ -400,9 +400,9 @@ object PlanRenderer {
 
         if (showDims) {
             // Cota horizontal total (abajo)
-            dimH(c, su(br.u0), su(br.u1), sv(br.v0) + 24 * u, fmt(du), style, style.dim)
+            dimH(c, su(br.u0), su(br.u1), sv(br.v0) + 24 * u, Units.num(du), style, style.dim)
             // Cota vertical total (izquierda)
-            dimV(c, sv(br.v0), sv(br.v1), su(br.u0) - 24 * u, fmt(dv), style, style.dim)
+            dimV(c, sv(br.v0), sv(br.v1), su(br.u0) - 24 * u, Units.num(dv), style, style.dim)
 
             // Marcas de nivel a la derecha: inicio de cada pieza "horizontal" en esta vista
             val levels = sortedSetOf<Long>()
@@ -424,7 +424,7 @@ object PlanRenderer {
                 val y = sv(br.v0 + lv)
                 if (abs(lastY - y) < 12 * u) continue
                 c.drawLine(xr, y, xr + 8 * u, y, stroke)
-                c.drawText(lv.toString(), xr + 11 * u, y + 3.5f * u, textPaint)
+                c.drawText(Units.num(lv.toDouble()), xr + 11 * u, y + 3.5f * u, textPaint)
                 lastY = y
             }
 
@@ -433,10 +433,10 @@ object PlanRenderer {
             if (sel != null) {
                 val r = rectFor(sel.box, view)
                 if (r.u1 - r.u0 >= r.v1 - r.v0 || sel.isPanel) {
-                    dimH(c, su(r.u0), su(r.u1), sv(r.v1) - 12 * u, fmt(r.u1 - r.u0), style, style.selected)
+                    dimH(c, su(r.u0), su(r.u1), sv(r.v1) - 12 * u, Units.num(r.u1 - r.u0), style, style.selected)
                 }
                 if (r.v1 - r.v0 > r.u1 - r.u0 || sel.isPanel) {
-                    dimV(c, sv(r.v0), sv(r.v1), su(r.u0) - 12 * u, fmt(r.v1 - r.v0), style, style.selected)
+                    dimV(c, sv(r.v0), sv(r.v1), su(r.u0) - 12 * u, Units.num(r.v1 - r.v0), style, style.selected)
                 }
             }
         }

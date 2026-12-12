@@ -133,7 +133,7 @@ private fun ProfileRow(p: Profile, price: Double, onPrice: (Double) -> Unit, onD
             Column(Modifier.weight(1f)) {
                 Text(p.name, fontWeight = FontWeight.Medium)
                 Text(
-                    "${p.description} · ${String.format(java.util.Locale.US, "%.2f", p.kgPerM)} kg/m",
+                    "${profileDesc(p)} · ${String.format(java.util.Locale.US, "%.2f", p.kgPerM)} kg/m",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

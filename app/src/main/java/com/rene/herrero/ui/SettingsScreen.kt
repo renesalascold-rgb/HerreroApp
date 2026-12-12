@@ -134,6 +134,29 @@ fun SettingsScreen(store: AppStore, onBack: () -> Unit) {
         ) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 Column(Modifier.padding(16.dp).fillMaxWidth()) {
+                    Text("Unidades", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Así se muestran y se escriben todas las medidas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LengthUnit.values().forEach { lu ->
+                            androidx.compose.material3.FilterChip(
+                                selected = Units.unit == lu,
+                                onClick = { store.updateSettings { it.copy(unit = lu.name) } },
+                                label = { Text(lu.label) },
+                            )
+                        }
+                    }
+                    Text(
+                        "Ejemplo: ${Units.len(455.0)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                Column(Modifier.padding(16.dp).fillMaxWidth()) {
                     Text("Actualizaciones", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("Versión instalada: $currentName", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(10.dp))

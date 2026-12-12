@@ -14,6 +14,8 @@ import com.rene.herrero.model.Panel
 import com.rene.herrero.model.Profile
 import com.rene.herrero.model.ProfileCatalog
 import com.rene.herrero.model.ProfileType
+import com.rene.herrero.ui.LengthUnit
+import com.rene.herrero.ui.Units
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -28,6 +30,8 @@ data class Settings(
     val customProfiles: List<Profile> = emptyList(),
     /** Ya vio los consejos del diseñador. */
     val tipsSeen: Boolean = false,
+    /** Unidad de medida para mostrar: CM (por defecto), MM o IN. */
+    val unit: String = "CM",
 )
 
 /**
@@ -48,6 +52,7 @@ class AppStore private constructor(context: Context) {
 
     init {
         settings.value = runCatching { readSettings(JSONObject(settingsFile.readText())) }.getOrDefault(Settings())
+        Units.state.value = LengthUnit.from(settings.value.unit)
         val loaded = dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
             runCatching { readDesign(JSONObject(f.readText())) }.getOrNull()
         }
@@ -113,6 +118,7 @@ class AppStore private constructor(context: Context) {
     fun updateSettings(transform: (Settings) -> Settings) {
         val s = transform(settings.value)
         settings.value = s
+        Units.state.value = LengthUnit.from(s.unit)
         runCatching { settingsFile.writeText(writeSettings(s).toString()) }
     }
 
@@ -132,6 +138,8 @@ class AppStore private constructor(context: Context) {
             put("templateProfileId", d.templateProfileId ?: "")
             put("notes", d.notes)
             put("updatedAt", d.updatedAt)
+            // Formato 2: medidas en mm (igual que antes); la unidad de pantalla vive en ajustes.
+            put("format", 2)
             put("params", JSONObject().apply { d.params.forEach { (k, v) -> put(k, v) } })
             put("members", JSONArray().apply {
                 d.members.forEach { m ->
@@ -233,6 +241,8 @@ class AppStore private constructor(context: Context) {
             put("stock", s.stock)
             put("kerf", s.kerf)
             put("tipsSeen", s.tipsSeen)
+            put("unit", s.unit)
+            put("format", 2)
             put("barPrices", mapToJson(s.barPrices))
             put("panelPrices", mapToJson(s.panelPrices))
             put("customProfiles", JSONArray().apply {
@@ -266,6 +276,7 @@ class AppStore private constructor(context: Context) {
                 panelPrices = jsonToMap(o.optJSONObject("panelPrices")),
                 customProfiles = customs,
                 tipsSeen = o.optBoolean("tipsSeen", false),
+                unit = o.optString("unit", "CM"),
             )
         }
     }

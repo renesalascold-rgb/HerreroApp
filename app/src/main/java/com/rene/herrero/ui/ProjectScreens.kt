@@ -263,7 +263,7 @@ private fun ProjectCard(
                 Text(d.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (b != null) {
                     Text(
-                        "${fmt(b.sx)} × ${fmt(b.sy)} × ${fmt(b.sz)} mm",
+                        Units.dims(b.sx, b.sy, b.sz),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -327,7 +327,7 @@ fun TemplatesScreen(store: AppStore, onPick: (String) -> Unit) {
                         Text(t.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         if (b != null) {
                             Text(
-                                "${fmt(b.sx / 10)} × ${fmt(b.sy / 10)} × ${fmt(b.sz / 10)} cm",
+                                Units.dims(b.sx, b.sy, b.sz),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

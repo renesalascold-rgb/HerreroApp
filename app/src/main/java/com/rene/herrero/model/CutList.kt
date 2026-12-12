@@ -61,13 +61,11 @@ data class PanelLine(val panel: Panel) {
 
 /** Herrajes iguales agrupados para comprar. */
 data class HardwareLine(val type: HardwareType, val size: Double, val qty: Int, val names: List<String>) {
-    val label: String
-        get() = when (type) {
-            HardwareType.CORREDERA -> "${type.label} de ${fmt(size)} mm"
-            HardwareType.RIEL -> "${type.label} de ${fmt(size)} mm"
-            HardwareType.PISTON -> "${type.label} de ${fmt(size)} mm"
-            else -> type.label
-        }
+    /** Nombre para la lista de compra; [len] da formato a las medidas en la unidad elegida. */
+    fun label(len: (Double) -> String = { "${fmt(it)} mm" }): String = when (type) {
+        HardwareType.CORREDERA, HardwareType.RIEL, HardwareType.PISTON -> "${type.label} de ${len(size)}"
+        else -> type.label
+    }
     val buyText: String
         get() = if (type == HardwareType.CORREDERA) "${qty / 2 + qty % 2} par${if (qty / 2 + qty % 2 == 1) "" else "es"}" else "$qty pza${if (qty == 1) "" else "s"}"
 }

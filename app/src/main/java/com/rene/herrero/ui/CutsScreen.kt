@@ -78,9 +78,9 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit) {
                     val bars = report.profiles.sumOf { it.barsToBuy }
                     Stat("Tramos a comprar", "$bars de ${meters(settings.stock)}")
                     Stat("Acero en piezas", "${meters(report.profiles.sumOf { it.totalLength })} · ${kg(report.totalWeightKg)}")
-                    Stat("Cortes", "${report.cuts} (disco de ${fmt(settings.kerf)} mm)")
+                    Stat("Cortes", "${report.cuts} (disco de ${Units.len(settings.kerf)})")
                     Stat("Uniones a soldar", "${report.joints}")
-                    Stat("Cordón aproximado", "${fmt(report.weldLengthMm / 10.0)} cm si soldaras todo el perímetro")
+                    Stat("Cordón aproximado", "${Units.len(report.weldLengthMm)} si soldaras todo el perímetro")
                     if (report.panels.isNotEmpty()) {
                         report.panelAreaByMaterial.forEach { (mat, area) ->
                             Stat(mat, String.format(java.util.Locale.US, "%.2f m²", area))
@@ -118,7 +118,7 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit) {
                                     Text(pl.panel.name, fontWeight = FontWeight.Medium)
                                     Text(pl.panel.material, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text("${fmt(d[0])} × ${fmt(d[1])} × ${fmt(d[2])} mm")
+                                Text(Units.dims(d[0], d[1], d[2]))
                             }
                         }
                     }
@@ -135,7 +135,7 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
                                 Box(Modifier.padding(top = 3.dp, end = 10.dp).size(14.dp).clip(RoundedCornerShape(4.dp)).background(Color(hl.type.color.toInt())))
                                 Column(Modifier.weight(1f)) {
-                                    Text(hl.label, fontWeight = FontWeight.Medium)
+                                    Text(hl.label { Units.len(it) }, fontWeight = FontWeight.Medium)
                                     Text(hl.type.tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Text(hl.buyText, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -170,7 +170,7 @@ private fun ProfileCard(pr: ProfileReport) {
         Column(Modifier.padding(14.dp).fillMaxWidth()) {
             Text(pr.profile.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "${pr.profile.description} · ${String.format(java.util.Locale.US, "%.2f", pr.profile.kgPerM)} kg/m",
+                "${profileDesc(pr.profile)} · ${String.format(java.util.Locale.US, "%.2f", pr.profile.kgPerM)} kg/m",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -197,7 +197,7 @@ private fun ProfileCard(pr: ProfileReport) {
                         contentAlignment = Alignment.Center,
                     ) { Text(g.label, color = Color(0xFF111111), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge) }
                     Text("${g.qty} ×", Modifier.width(48.dp), fontWeight = FontWeight.Bold)
-                    Text("${fmt(g.length)} mm", Modifier.width(76.dp), fontWeight = FontWeight.SemiBold)
+                    Text(Units.len(g.length), Modifier.width(76.dp), fontWeight = FontWeight.SemiBold)
                     Text(g.anglesLabel, Modifier.width(70.dp))
                     Text(
                         g.names.distinct().joinToString(", "),
@@ -212,7 +212,7 @@ private fun ProfileCard(pr: ProfileReport) {
             if (pr.oversize.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "⚠ ${pr.oversize.size} pieza(s) miden más que un tramo (${pr.oversize.joinToString { fmt(it) }} mm): " +
+                    "⚠ ${pr.oversize.size} pieza(s) miden más que un tramo (${pr.oversize.joinToString { Units.len(it) }}): " +
                         "habrá que empalmar con soldadura o conseguir tramo más largo.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,

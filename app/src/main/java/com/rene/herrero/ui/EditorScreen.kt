@@ -538,7 +538,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                     color = colors[m.id] ?: 0xFF9AA4AE.toInt(),
                     title = m.name,
                     subtitle = "${store.profile(m.profileId).name} · ${axisWord(m.axis)}",
-                    value = "${fmt(m.length)} mm",
+                    value = Units.len(m.length),
                     selected = m.id == selectedId,
                     onClick = { selectedId = if (selectedId == m.id) null else m.id },
                 )
@@ -559,7 +559,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                         color = 0xFFB9844F.toInt(),
                         title = p.name,
                         subtitle = p.material,
-                        value = "${fmt(p.sx)}×${fmt(p.sy)}×${fmt(p.sz)}",
+                        value = Units.dims(p.sx, p.sy, p.sz),
                         selected = p.id == selectedId,
                         onClick = { selectedId = if (selectedId == p.id) null else p.id },
                     )
@@ -808,7 +808,7 @@ private fun NudgePad(step: Double, onStep: (Double) -> Unit, onMove: (Double, Do
     Text("Mover", style = MaterialTheme.typography.labelLarge)
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(1.0, 10.0, 50.0, 100.0).forEach { st ->
-            FilterChip(selected = step == st, onClick = { onStep(st) }, label = { Text("${fmt(st)} mm") })
+            FilterChip(selected = step == st, onClick = { onStep(st) }, label = { Text(Units.len(st)) })
         }
     }
     // (etiqueta, botón negativo, botón positivo, eje: 0 = X, 1 = Y, 2 = Z)

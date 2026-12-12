@@ -121,8 +121,8 @@ fun TubesTab(store: AppStore, design: Design, onPrices: () -> Unit) {
                 if (pr.oversize.isNotEmpty()) {
                     item(key = "over_" + pr.profile.id) {
                         Text(
-                            "⚠ ${pr.oversize.size} pieza(s) miden más que un tubo de ${fmt(pr.stock)} mm " +
-                                "(${pr.oversize.joinToString { fmt(it) }} mm). Necesitas empalmar dos tramos con soldadura.",
+                            "⚠ ${pr.oversize.size} pieza(s) miden más que un tubo de ${Units.len(pr.stock)} " +
+                                "(${pr.oversize.joinToString { Units.len(it) }}). Necesitas empalmar dos tramos con soldadura.",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -158,7 +158,7 @@ private fun SelectionLine(report: CutReport, design: Design, selectedId: String?
             val i = p.bars.indexOfFirst { m.id in it.ids }
             if (i >= 0) { tube = i + 1; break }
         }
-        "${g?.label ?: ""} · ${m.name} · ${fmt(m.length)} mm" + if (tube > 0) " · tubo $tube" else ""
+        "${g?.label ?: ""} · ${m.name} · ${Units.len(m.length)}" + if (tube > 0) " · tubo $tube" else ""
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -221,7 +221,7 @@ private fun ProfileHeader(pr: ProfileReport) {
             Column(Modifier.weight(1f)) {
                 Text(pr.profile.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "${pr.profile.description} · ${pr.pieceCount} piezas · ${kg(pr.weightKg)}",
+                    "${profileDesc(pr.profile)} · ${pr.pieceCount} piezas · ${kg(pr.weightKg)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -274,8 +274,8 @@ private fun TubeRow(
             Text(
                 "${bar.pieces.size} piezas · " + when {
                     leftover < 1 -> "sin sobrante"
-                    leftover >= USEFUL_LEFTOVER -> "sobra ${fmt(leftover)} mm"
-                    else -> "desperdicio ${fmt(leftover)} mm"
+                    leftover >= USEFUL_LEFTOVER -> "sobra ${Units.len(leftover)}"
+                    else -> "desperdicio ${Units.len(leftover)}"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (leftover >= USEFUL_LEFTOVER) Color(0xFFAED581) else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -303,7 +303,7 @@ private fun TubeRow(
         Row(Modifier.fillMaxWidth()) {
             Text("0", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
-            Text("${fmt(bar.stock)} mm", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(Units.len(bar.stock), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -324,7 +324,7 @@ private fun Leftovers(pr: ProfileReport) {
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        "${fmt(l)} mm" + if (useful) "" else " ✕",
+                        Units.len(l) + if (useful) "" else " ✕",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (useful) Color(0xFFC5E1A5) else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -333,7 +333,7 @@ private fun Leftovers(pr: ProfileReport) {
         }
         Spacer(Modifier.height(2.dp))
         Text(
-            "Verde = sirve para otro proyecto (${fmt(USEFUL_LEFTOVER)} mm o más). ✕ = desperdicio.",
+            "Verde = sirve para otro proyecto (${Units.len(USEFUL_LEFTOVER)} o más). ✕ = desperdicio.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -354,7 +354,7 @@ private fun Legend(report: CutReport) {
                     ) { Text(g.label, color = Color(0xFF111111), fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("${g.qty} × ${fmt(g.length)} mm · ${g.anglesLabel}", fontWeight = FontWeight.Medium)
+                        Text("${g.qty} × ${Units.len(g.length)} · ${g.anglesLabel}", fontWeight = FontWeight.Medium)
                         Text(
                             g.names.distinct().joinToString(", "),
                             style = MaterialTheme.typography.bodySmall,

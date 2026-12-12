@@ -132,6 +132,11 @@ fun Tag(text: String, modifier: Modifier = Modifier, color: Color = MaterialThem
 }
 
 /** Campo numérico que no pelea con lo que el usuario va escribiendo. */
+/**
+ * Campo numérico que no pelea con lo que el usuario va escribiendo.
+ * Con [suffix] = "mm" es una medida: [value] llega en mm, se muestra y se escribe
+ * en la unidad elegida (cm por defecto) y [onValue] regresa mm.
+ */
 @Composable
 fun NumberField(
     label: String,
@@ -140,18 +145,23 @@ fun NumberField(
     modifier: Modifier = Modifier,
     suffix: String = "mm",
 ) {
-    var text by remember { mutableStateOf(fmt(value)) }
-    LaunchedEffect(value) {
-        if (text.replace(',', '.').toDoubleOrNull() != value) text = fmt(value)
+    val isLength = suffix == "mm"
+    val u = Units.unit
+    fun shown(v: Double) = if (isLength) Units.editText(v, u) else fmt(v)
+    fun parse(s: String): Double? = s.replace(',', '.').toDoubleOrNull()?.let { if (isLength) Units.toMm(it, u) else it }
+    var text by remember(u) { mutableStateOf(shown(value)) }
+    LaunchedEffect(value, u) {
+        val p = parse(text)
+        if (p == null || kotlin.math.abs(p - value) > 0.05) text = shown(value)
     }
     OutlinedTextField(
         value = text,
         onValueChange = { s ->
             text = s
-            s.replace(',', '.').toDoubleOrNull()?.let(onValue)
+            parse(s)?.let(onValue)
         },
         label = if (label.isNotEmpty()) ({ Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null,
-        suffix = if (suffix.isNotEmpty()) ({ Text(suffix) }) else null,
+        suffix = if (suffix.isNotEmpty()) ({ Text(if (isLength) u.suffix else suffix) }) else null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = modifier,
@@ -182,9 +192,9 @@ fun ParamSlider(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                if (unit == "mm" && value >= 100) {
+                if (unit == "mm" && Units.unit != LengthUnit.MM) {
                     Text(
-                        String.format(java.util.Locale.US, "%.1f cm", value / 10.0),
+                        "${Math.round(value)} mm",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -269,4 +279,13 @@ fun DesignThumb(
 
 fun money(v: Double): String = "$" + String.format(java.util.Locale.US, "%,.2f", v)
 fun kg(v: Double): String = String.format(java.util.Locale.US, "%.1f kg", v)
-fun meters(mm: Double): String = String.format(java.util.Locale.US, "%.2f m", mm / 1000.0)
+fun meters(mm: Double): String = if (Units.unit == LengthUnit.IN) String.format(java.util.Locale.US, "%.1f ft", mm / 304.8)
+    else String.format(java.util.Locale.US, "%.2f m", mm / 1000.0)
+
+/** Descripción de un perfil con la medida exterior en la unidad elegida y la pared en mm (como se vende). */
+fun profileDesc(p: com.rene.herrero.model.Profile): String = when (p.type) {
+    com.rene.herrero.model.ProfileType.SOLERA -> "${Units.len(p.a)} × ${fmt(p.t)} mm"
+    com.rene.herrero.model.ProfileType.CUADRADO_SOLIDO, com.rene.herrero.model.ProfileType.REDONDO_SOLIDO -> Units.len(p.a)
+    com.rene.herrero.model.ProfileType.PTR_CUADRADO, com.rene.herrero.model.ProfileType.TUBO_REDONDO -> "${Units.len(p.a)}, pared ${fmt(p.t)} mm"
+    else -> "${Units.num(p.a)} × ${Units.len(p.bb)}, pared ${fmt(p.t)} mm"
+}

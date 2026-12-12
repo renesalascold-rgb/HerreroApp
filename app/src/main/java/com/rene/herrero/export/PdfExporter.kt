@@ -16,6 +16,8 @@ import com.rene.herrero.ui.PlanView
 import com.rene.herrero.ui.TubeColors
 import com.rene.herrero.ui.TubeRenderer
 import com.rene.herrero.ui.TubeStyle
+import com.rene.herrero.ui.Units
+import com.rene.herrero.ui.profileDesc
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -55,7 +57,7 @@ object PdfExporter {
         fun header(c: Canvas, subtitle: String) {
             c.drawText(design.name, M, M + 6f, title)
             c.drawText(subtitle, M, M + 22f, body)
-            val right = "HerreroApp · $date · hoja $pageNo · medidas en mm"
+            val right = "HerreroApp · $date · hoja $pageNo · medidas en ${Units.unit.suffix}"
             c.drawText(right, W - M - small.measureText(right), M + 6f, small)
             c.drawLine(M, M + 30f, W - M, M + 30f, line)
         }
@@ -66,7 +68,7 @@ object PdfExporter {
                 val page = newPage()
                 val c = page.canvas
                 val b = design.bounds(profileOf)
-                header(c, if (b != null) "Vista general · ${fmt(b.sx)} × ${fmt(b.sy)} × ${fmt(b.sz)} mm (largo × fondo × alto)" else "Vista general")
+                header(c, if (b != null) "Vista general · ${Units.dims(b.sx, b.sy, b.sz)} (largo × fondo × alto)" else "Vista general")
                 PlanRenderer.draw(c, M, M + 40f, W - 2 * M, H - 2 * M - 40f, design, profileOf, PlanView.ISO, Camera(), null, style)
                 doc.finishPage(page)
             }
@@ -99,7 +101,7 @@ object PdfExporter {
             // ---- Hojas de cortes
             var page = newPage()
             var c = page.canvas
-            header(c, "Lista de cortes · tramo de ${fmt(settings.stock)} mm · disco de ${fmt(settings.kerf)} mm")
+            header(c, "Lista de cortes · tramo de ${Units.len(settings.stock)} · disco de ${Units.len(settings.kerf)}")
             var y = M + 50f
             fun ensure(space: Float) {
                 if (y + space > H - M) {
@@ -113,7 +115,7 @@ object PdfExporter {
             val totalBars = report.profiles.sumOf { it.barsToBuy }
             c.drawText(
                 "Comprar: $totalBars tramos · acero ${String.format(Locale.US, "%.1f", report.totalWeightKg)} kg · " +
-                    "${report.cuts} cortes · ${report.joints} uniones · cordón aprox. ${fmt(report.weldLengthMm / 10)} cm",
+                    "${report.cuts} cortes · ${report.joints} uniones · cordón aprox. ${Units.len(report.weldLengthMm)}",
                 M, y, body,
             )
             y += 14f
@@ -124,7 +126,7 @@ object PdfExporter {
             y += 6f
             for (pr in report.profiles) {
                 ensure(60f)
-                c.drawText("${pr.profile.name}  (${pr.profile.description})", M, y, h2)
+                c.drawText("${pr.profile.name}  (${profileDesc(pr.profile)})", M, y, h2)
                 y += 14f
                 c.drawText(
                     "Comprar ${pr.barsToBuy} tramo(s) · ${pr.pieceCount} piezas · ${String.format(Locale.US, "%.2f", pr.totalLength / 1000)} m · " +
@@ -143,7 +145,7 @@ object PdfExporter {
                     c.drawRect(M, y - 9f, M + 16f, y + 3f, fillP)
                     c.drawText(g.label, M + 8f - h2.measureText(g.label) / 2 * 0.75f, y, body)
                     c.drawText("${g.qty} ×", M + 22f, y, body)
-                    c.drawText("${fmt(g.length)} mm", M + 70f, y, body)
+                    c.drawText(Units.len(g.length), M + 70f, y, body)
                     c.drawText(g.anglesLabel, M + 135f, y, body)
                     var names = g.names.distinct().joinToString(", ")
                     val maxW = W - M - (M + 200f)
@@ -170,7 +172,7 @@ object PdfExporter {
                 }
                 if (pr.oversize.isNotEmpty()) {
                     ensure(14f)
-                    c.drawText("Piezas más largas que el tramo (empalmar): ${pr.oversize.joinToString { fmt(it) }} mm", M, y, body)
+                    c.drawText("Piezas más largas que el tramo (empalmar): ${pr.oversize.joinToString { Units.len(it) }}", M, y, body)
                     y += 14f
                 }
                 y += 10f
@@ -183,7 +185,7 @@ object PdfExporter {
                     ensure(14f)
                     val d = pl.dims
                     c.drawText("${pl.panel.name} · ${pl.panel.material}", M, y, body)
-                    c.drawText("${fmt(d[0])} × ${fmt(d[1])} × ${fmt(d[2])} mm", M + 260f, y, body)
+                    c.drawText(Units.dims(d[0], d[1], d[2]), M + 260f, y, body)
                     c.drawText(String.format(Locale.US, "%.2f m²", pl.areaM2), M + 420f, y, body)
                     y += 13f
                 }
@@ -197,7 +199,7 @@ object PdfExporter {
                     ensure(14f)
                     fillP.color = hl.type.color.toInt()
                     c.drawRect(M, y - 8f, M + 10f, y + 2f, fillP)
-                    c.drawText(hl.label, M + 16f, y, body)
+                    c.drawText(hl.label { Units.len(it) }, M + 16f, y, body)
                     c.drawText(hl.buyText, M + 260f, y, body)
                     y += 13f
                 }
