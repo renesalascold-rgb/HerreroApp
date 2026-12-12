@@ -45,6 +45,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -390,7 +391,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
             androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
                 val views = PlanView.values()
                 views.forEachIndexed { i, v ->
-                    androidx.compose.material3.SegmentedButton(
+                    SegmentedButton(
                         selected = view == v,
                         onClick = { view = v },
                         shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, views.size),
@@ -409,16 +410,10 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
             Box {
                 IconButton(onClick = { layersMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Capas del dibujo") }
                 androidx.compose.material3.DropdownMenu(expanded = layersMenu, onDismissRequest = { layersMenu = false }) {
-                    @Composable
-                    fun toggle(label: String, on: Boolean, flip: () -> Unit) = androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = flip,
-                        trailingIcon = { androidx.compose.material3.Checkbox(checked = on, onCheckedChange = null) },
-                    )
-                    toggle("Colores por corte", colored) { colored = !colored }
-                    toggle("Cotas generales", showDims3d) { showDims3d = !showDims3d }
-                    toggle("Puntos de soldadura", showWelds) { showWelds = !showWelds }
-                    toggle("Vista explosionada", showExplode) { showExplode = !showExplode; if (!showExplode) explode = 0f }
+                    MenuToggle("Colores por corte", colored) { colored = !colored }
+                    MenuToggle("Cotas generales", showDims3d) { showDims3d = !showDims3d }
+                    MenuToggle("Puntos de soldadura", showWelds) { showWelds = !showWelds }
+                    MenuToggle("Vista explosionada", showExplode) { showExplode = !showExplode; if (!showExplode) explode = 0f }
                 }
             }
         }
@@ -705,6 +700,13 @@ private fun axisWord(a: Axis) = when (a) {
     Axis.Y -> "horizontal al fondo"
     Axis.Z -> "vertical"
 }
+
+@Composable
+private fun MenuToggle(label: String, on: Boolean, flip: () -> Unit) = androidx.compose.material3.DropdownMenuItem(
+    text = { Text(label) },
+    onClick = flip,
+    trailingIcon = { androidx.compose.material3.Checkbox(checked = on, onCheckedChange = null) },
+)
 
 @Composable
 private fun SmallRoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
