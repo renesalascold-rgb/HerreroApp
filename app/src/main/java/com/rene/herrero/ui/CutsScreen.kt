@@ -92,7 +92,6 @@ fun sharePlanPdf(context: Context, design: Design, store: AppStore) {
 fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: () -> Unit, onToggleCut: (String) -> Unit) {
     val settings = store.settings.value
     val context = LocalContext.current
-    val workshop = settings.workshop
     val profileOf = { id: String -> store.profile(id) }
     val report = remember(design, settings) {
         CutListCalculator.compute(design, profileOf, { settings.barPrices[it] ?: 0.0 }, settings.panelPrices, settings.stock, settings.kerf)
@@ -191,8 +190,7 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: ()
             Column(Modifier.padding(top = 6.dp)) {
                 Text("Tabla de pedido", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (workshop) "Toca una pieza cuando ya esté cortada para tacharla."
-                    else "Enséñala en la herrería o la maderería. Toca una pieza para tacharla cuando la cortes.",
+                    "Enséñala en la herrería o la maderería. Toca una pieza para tacharla cuando la cortes.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -200,7 +198,7 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: ()
         }
         order.rows.forEach { r ->
             item(key = "row_" + r.key) {
-                OrderRowView(r, done = r.key in design.cutDone, big = workshop) { onToggleCut(r.key) }
+                OrderRowView(r, done = r.key in design.cutDone, big = false) { onToggleCut(r.key) }
             }
         }
         item(key = "order_total") {

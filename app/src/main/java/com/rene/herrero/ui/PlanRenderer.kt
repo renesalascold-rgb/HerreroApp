@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import com.rene.herrero.model.Axis
 import com.rene.herrero.model.Box
+import com.rene.herrero.model.HardwareShapes
 import com.rene.herrero.model.Design
 import com.rene.herrero.model.Profile
 import com.rene.herrero.model.Vec3
@@ -99,6 +100,8 @@ class Overlay(
 private class Item(
     val id: String, val box: Box, val isPanel: Boolean, val axis: Axis?, val length: Double, val color: Int? = null,
     val dimmed: Boolean = false, val focused: Boolean = false,
+    /** Si no es nulo, se dibuja como cilindro con este eje que llena la caja (ruedas, pernos). */
+    val cyl: Axis? = null,
 )
 
 /**
@@ -126,7 +129,7 @@ object PlanRenderer {
     private fun items(design: Design, profileOf: (String) -> Profile): List<Item> =
         design.members.map { Item(it.id, it.box(profileOf(it.profileId)), false, it.axis, it.length) } +
             design.panels.map { Item(it.id, it.box, true, null, 0.0, materialColor(it.material)) } +
-            design.hardware.map { Item(it.id, it.box, false, null, 0.0, it.type.color.toInt()) }
+            design.hardware.flatMap { h -> HardwareShapes.of(h).map { s -> Item(h.id, s.box, false, null, 0.0, s.color.toInt(), cyl = s.cylAxis) } }
 
     /** Color de tablero según el material (con transparencia para ver la estructura). */
     fun materialColor(material: String): Int? = when (material) {
@@ -164,18 +167,21 @@ object PlanRenderer {
             for (it in all) bb = bb.union(it.box)
             val cx = (bb.x0 + bb.x1) / 2; val cy = (bb.y0 + bb.y1) / 2; val cz = (bb.z0 + bb.z1) / 2
             val k = options.explode * 0.9
+            // Un herraje se dibuja con varias partes: todas se mueven juntas
+            val groups = HashMap<String, Box>()
+            for (it in all) groups[it.id] = groups[it.id]?.union(it.box) ?: it.box
+            for ((id, gb) in groups) shift[id] = doubleArrayOf(
+                ((gb.x0 + gb.x1) / 2 - cx) * k, ((gb.y0 + gb.y1) / 2 - cy) * k, ((gb.z0 + gb.z1) / 2 - cz) * k,
+            )
             all = all.map { it ->
                 val bx = it.box
-                val dx = ((bx.x0 + bx.x1) / 2 - cx) * k
-                val dy = ((bx.y0 + bx.y1) / 2 - cy) * k
-                val dz = ((bx.z0 + bx.z1) / 2 - cz) * k
-                shift[it.id] = doubleArrayOf(dx, dy, dz)
-                Item(it.id, Box(bx.x0 + dx, bx.y0 + dy, bx.z0 + dz, bx.x1 + dx, bx.y1 + dy, bx.z1 + dz), it.isPanel, it.axis, it.length, it.color)
+                val (dx, dy, dz) = shift.getValue(it.id).let { v -> Triple(v[0], v[1], v[2]) }
+                Item(it.id, Box(bx.x0 + dx, bx.y0 + dy, bx.z0 + dz, bx.x1 + dx, bx.y1 + dy, bx.z1 + dz), it.isPanel, it.axis, it.length, it.color, cyl = it.cyl)
             }
         }
         val focus = options.focus
         if (!focus.isNullOrEmpty()) {
-            all = all.map { Item(it.id, it.box, it.isPanel, it.axis, it.length, it.color, dimmed = it.id !in focus, focused = it.id in focus) }
+            all = all.map { Item(it.id, it.box, it.isPanel, it.axis, it.length, it.color, dimmed = it.id !in focus, focused = it.id in focus, cyl = it.cyl) }
         }
         opts = options
         val vis = options.visible
@@ -285,6 +291,54 @@ object PlanRenderer {
             val base = if (it.dimmed) withAlpha(base0, 0x40) else base0
             val edge0 = if (it.isPanel) style.panelEdge else style.memberEdge
             val edge = if (it.dimmed) withAlpha(edge0, 0x50) else edge0
+            val ax = it.cyl
+            if (ax != null) {
+                // Cilindro: N lados + dos tapas; se ilumina igual que las cajas
+                val seg = 20
+                val bxx = it.box
+                val ca = doubleArrayOf((bxx.x0 + bxx.x1) / 2, (bxx.y0 + bxx.y1) / 2, (bxx.z0 + bxx.z1) / 2)
+                val half = doubleArrayOf(bxx.sx / 2, bxx.sy / 2, bxx.sz / 2)
+                val ai = when (ax) { Axis.X -> 0; Axis.Y -> 1; Axis.Z -> 2 }
+                val ui = (ai + 1) % 3; val vi = (ai + 2) % 3
+                val ring = Array(2) { DoubleArray(seg * 3) }
+                val p3 = DoubleArray(3)
+                for (e in 0 until 2) for (q in 0 until seg) {
+                    val t = 2 * Math.PI * q / seg
+                    p3[ai] = ca[ai] + (if (e == 0) -half[ai] else half[ai])
+                    p3[ui] = ca[ui] + kotlin.math.cos(t) * half[ui]
+                    p3[vi] = ca[vi] + kotlin.math.sin(t) * half[vi]
+                    proj(p3[0], p3[1], p3[2], tmp)
+                    ring[e][q * 3] = tmp[0]; ring[e][q * 3 + 1] = tmp[1]; ring[e][q * 3 + 2] = tmp[2]
+                }
+                fun faceFor(nrm: DoubleArray, pts: FloatArray, depth: Double, outline: Boolean) {
+                    val nx1 = nrm[0] * cy - nrm[1] * sy
+                    val ny1 = nrm[0] * sy + nrm[1] * cy
+                    val nd = ny1 * cp - nrm[2] * sp
+                    if (nd >= -1e-6) return
+                    val nv = nrm[2] * cp + ny1 * sp
+                    val light = (nx1 * lu + nv * lv + nd * ld).coerceAtLeast(0.0)
+                    list += Face(it.id, pts, depth, shade(base, 0.5 + 0.6 * light), if (outline) edge else 0)
+                }
+                for (q in 0 until seg) {
+                    val q2 = (q + 1) % seg
+                    val tm = 2 * Math.PI * (q + 0.5) / seg
+                    val nrm = DoubleArray(3); nrm[ui] = kotlin.math.cos(tm); nrm[vi] = kotlin.math.sin(tm)
+                    val pts = floatArrayOf(
+                        ring[0][q * 3].toFloat(), ring[0][q * 3 + 1].toFloat(), ring[0][q2 * 3].toFloat(), ring[0][q2 * 3 + 1].toFloat(),
+                        ring[1][q2 * 3].toFloat(), ring[1][q2 * 3 + 1].toFloat(), ring[1][q * 3].toFloat(), ring[1][q * 3 + 1].toFloat(),
+                    )
+                    val depth = (ring[0][q * 3 + 2] + ring[0][q2 * 3 + 2] + ring[1][q * 3 + 2] + ring[1][q2 * 3 + 2]) / 4
+                    faceFor(nrm, pts, depth, false)
+                }
+                for (e in 0 until 2) {
+                    val nrm = DoubleArray(3); nrm[ai] = if (e == 0) -1.0 else 1.0
+                    val pts = FloatArray(seg * 2)
+                    var depth = 0.0
+                    for (q in 0 until seg) { pts[2 * q] = ring[e][q * 3].toFloat(); pts[2 * q + 1] = ring[e][q * 3 + 1].toFloat(); depth += ring[e][q * 3 + 2] }
+                    faceFor(nrm, pts, depth / seg, true)
+                }
+                continue
+            }
             for ((idx, n) in faces) {
                 val nx1 = n[0] * cy - n[1] * sy
                 val ny1 = n[0] * sy + n[1] * cy
@@ -311,12 +365,14 @@ object PlanRenderer {
         for (f in list) {
             path.reset()
             path.moveTo(f.pts[0], f.pts[1])
-            for (j in 1 until 4) path.lineTo(f.pts[2 * j], f.pts[2 * j + 1])
+            for (j in 1 until f.pts.size / 2) path.lineTo(f.pts[2 * j], f.pts[2 * j + 1])
             path.close()
             fill.color = f.color
             c.drawPath(path, fill)
-            stroke.color = f.edge
-            c.drawPath(path, stroke)
+            if (f.edge != 0) {
+                stroke.color = f.edge
+                c.drawPath(path, stroke)
+            }
             hits += Hit(f.id, f.pts)
         }
 
@@ -458,10 +514,21 @@ object PlanRenderer {
                 else -> memberColors?.get(it.id) ?: style.member
             }
             fill.color = if (it.dimmed) withAlpha(base0, 0x40) else base0
-            c.drawRect(x0, y0, x1, y1, fill)
             val edge0 = if (it.isPanel) style.panelEdge else style.memberEdge
             stroke.color = if (it.dimmed) withAlpha(edge0, 0x50) else edge0
-            c.drawRect(x0, y0, x1, y1, stroke)
+            val alongView = when (view) { PlanView.FRONT -> Axis.Y; PlanView.SIDE -> Axis.X; else -> Axis.Z }
+            if (it.cyl != null && it.cyl == alongView) {
+                // Se ve de frente: círculo (rueda vista de lado)
+                c.drawOval(x0, y0, x1, y1, fill)
+                c.drawOval(x0, y0, x1, y1, stroke)
+            } else if (it.cyl != null) {
+                val rr = min(x1 - x0, y1 - y0) / 2
+                c.drawRoundRect(x0, y0, x1, y1, rr, rr, fill)
+                c.drawRoundRect(x0, y0, x1, y1, rr, rr, stroke)
+            } else {
+                c.drawRect(x0, y0, x1, y1, fill)
+                c.drawRect(x0, y0, x1, y1, stroke)
+            }
             hits += Hit(it.id, floatArrayOf(x0, y0, x1, y0, x1, y1, x0, y1))
         }
 

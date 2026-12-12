@@ -201,7 +201,7 @@ fun InteractivePlan(
 }
 
 @Composable
-fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices: () -> Unit, onRealistic: (String) -> Unit = {}, onAr: (String) -> Unit = {}) {
+fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices: () -> Unit, onRealistic: (String) -> Unit = {}, onAr: (String) -> Unit = {}, initialTab: Int = 0) {
     val initial = remember(designId) { store.design(designId) }
     if (initial == null) {
         Column(Modifier.padding(24.dp)) {
@@ -241,7 +241,7 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
         design = next; store.save(next); historyTick++; lastRecord[0] = 0L
     }
 
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(initialTab) }
     var showRename by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->

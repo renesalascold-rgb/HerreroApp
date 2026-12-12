@@ -153,7 +153,30 @@ internal fun tableParams(
 )
 
 object Templates {
-    val all: List<FurnitureTemplate> = listOf(
+    /**
+     * Diseños revisados uno por uno (geometría sin cruces, todo apoyado y conectado, se ve bien).
+     * Los demás generadores se quedan en el código pero no se muestran.
+     */
+    val CURATED = listOf(
+        // Mesas y escritorios
+        "mesa_comedor", "mesa_marco", "escritorio", "escritorio_l", "mesa_centro", "mesa_bistro", "mesa_c", "barra", "mesa_asador",
+        "mesa_extensible", "mesa_centro_extensible", "escritorio_extension", "escritorio_ajustable", "mesa_dibujo", "mesa_centro_elevable", "mesa_giratoria",
+        // Asientos
+        "silla", "banco", "banca_marco", "banco_alto", "taburete_redondo", "banco_giratorio", "banca_cajon",
+        // Guardado
+        "librero", "estante_industrial", "consola", "buro", "buro_cajon", "cajonera", "comoda", "archivero", "mueble_tv_cajones",
+        "zapatera_puertas", "credenza", "alacena_corrediza", "vitrina", "locker", "mueble_bano_puertas", "mueble_lavabo", "gabinete_cocina",
+        // Recámara
+        "base_cama", "base_cama_cajones", "cama_nido",
+        // Con ruedas
+        "carrito_servicio", "carrito_bar", "carro_herramientas", "isla_movil", "carrito_taller", "carrito_lena", "base_movil",
+        // Taller
+        "banco_trabajo", "banco_trabajo_cajones", "banco_trabajo_ajustable",
+        // Casa y exterior
+        "perchero_arbol", "perchero_pared", "soporte_tv", "barandal", "pergola", "puerta_granero", "porton_corredizo",
+    )
+
+    val all: List<FurnitureTemplate> = (listOf(
         FurnitureTemplate(
             "mesa_comedor", "Mesa de comedor", "Mesas",
             "Mesa de 4 patas con marco perimetral y cubierta de madera. Clásica minimalista.",
@@ -350,7 +373,8 @@ object Templates {
             val t = b.v("tabla")
             if (t > 0) b.panel("Tabla", "Madera", 0.0, 0.0, s, l, w, t)
         },
-    ) + MoreTemplates.list + MechTemplates.list
+    ) + MoreTemplates.list + MechTemplates.list).filter { it.id in CURATED }.sortedBy { CURATED.indexOf(it.id) }
+
 
     fun byId(id: String?): FurnitureTemplate? = all.firstOrNull { it.id == id }
 }

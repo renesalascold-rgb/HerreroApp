@@ -6,6 +6,7 @@ import com.google.android.filament.MaterialInstance
 import com.rene.herrero.model.Axis
 import com.rene.herrero.model.Box
 import com.rene.herrero.model.Design
+import com.rene.herrero.model.HardwareShapes
 import com.rene.herrero.model.Profile
 import com.rene.herrero.model.ProfileType
 import com.rene.herrero.model.weldJoints
@@ -28,7 +29,10 @@ class Scene3D(
     val design: Design,
     private val profileOf: (String) -> Profile,
 ) {
-    class Piece(val id: String, val node: Node, val center: Position, val kind: Kind, val baseColor: Color)
+    class Piece(val id: String, val node: Node, val center: Position, val kind: Kind, val baseColor: Color) {
+        /** Partes con color propio (herrajes de varias piezas, como las rodajas). */
+        var parts: List<Triple<io.github.sceneview.node.RenderableNode, Color, Kind>> = emptyList()
+    }
     enum class Kind { STEEL, PANEL, HARDWARE }
 
     val bounds: Box? = design.bounds(profileOf)
@@ -102,10 +106,41 @@ class Scene3D(
         for (h in design.hardware) {
             val col = Color(h.type.color.toInt())
             val c = center(h.box)
-            val node = CubeNode(engine, size = size(h.box), center = Position(0f, 0f, 0f), materialInstance = material(col, Kind.HARDWARE))
-            node.position = c
-            node.name = h.id
-            add(Piece(h.id, node, c, Kind.HARDWARE, col))
+            val group = Node(engine).apply { name = h.id }
+            val parts = ArrayList<Triple<io.github.sceneview.node.RenderableNode, Color, Kind>>()
+            for (shp in HardwareShapes.of(h)) {
+                val pc = Color(shp.color.toInt())
+                val kind = if (shp.metal) Kind.HARDWARE else Kind.PANEL
+                val sc = center(shp.box)
+                val rel = Position(sc.x - c.x, sc.y - c.y, sc.z - c.z)
+                val child: io.github.sceneview.node.RenderableNode = when (shp.cylAxis) {
+                    null -> CubeNode(engine, size = size(shp.box), center = Position(0f, 0f, 0f), materialInstance = material(pc, kind))
+                    else -> {
+                        val b = shp.box
+                        val (len, r) = when (shp.cylAxis) {
+                            Axis.X -> b.sx to minOf(b.sy, b.sz) / 2
+                            Axis.Y -> b.sy to minOf(b.sx, b.sz) / 2
+                            Axis.Z -> b.sz to minOf(b.sx, b.sy) / 2
+                        }
+                        CylinderNode(
+                            engine, radius = (r / 1000).toFloat(), height = (len / 1000).toFloat(),
+                            center = Position(0f, 0f, 0f), sideCount = 24, materialInstance = material(pc, kind),
+                        ).apply {
+                            rotation = when (shp.cylAxis) {
+                                Axis.Z -> Rotation(0f, 0f, 0f)
+                                Axis.X -> Rotation(0f, 0f, 90f)
+                                Axis.Y -> Rotation(90f, 0f, 0f)
+                            }
+                        }
+                    }
+                }
+                child.position = rel
+                child.name = h.id
+                group.addChildNode(child)
+                parts += Triple(child, pc, kind)
+            }
+            group.position = c
+            add(Piece(h.id, group, c, Kind.HARDWARE, col).also { it.parts = parts })
         }
     }
 
@@ -144,6 +179,16 @@ class Scene3D(
                 else -> p.baseColor.copy(alpha = 0.18f)
             }
             (p.node as? io.github.sceneview.node.RenderableNode)?.materialInstance = material(color, p.kind)
+            for ((node, base, kind) in p.parts) {
+                node.materialInstance = material(
+                    when {
+                        selected == null -> base
+                        p.id == selected -> Color(0xFFFF7A1A)
+                        else -> base.copy(alpha = 0.18f)
+                    },
+                    kind,
+                )
+            }
         }
         welds.forEach { it.isVisible = showWelds && explode == 0f }
     }

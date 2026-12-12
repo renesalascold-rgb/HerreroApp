@@ -43,16 +43,15 @@ data class Settings(
     /** kg/m³ por material de tablero (si no está, se usa el valor de fábrica). */
     val densities: Map<String, Double> = emptyMap(),
     /** Modo taller: botones grandes, alto contraste, pantalla encendida. */
-    val workshop: Boolean = false,
 )
 
 /**
  * Guarda todo en archivos JSON dentro de la app (sin internet, sin cuentas).
  * Diseños: files/designs/<id>.json · Ajustes: files/settings.json
  */
-class AppStore private constructor(context: Context) {
-    private val dir = File(context.filesDir, "designs").apply { mkdirs() }
-    private val settingsFile = File(context.filesDir, "settings.json")
+class AppStore internal constructor(root: File) {
+    private val dir = File(root, "designs").apply { mkdirs() }
+    private val settingsFile = File(root, "settings.json")
 
     val designs = mutableStateListOf<Design>()
     val settings = mutableStateOf(Settings())
@@ -138,7 +137,7 @@ class AppStore private constructor(context: Context) {
         @Volatile private var instance: AppStore? = null
         fun get(context: Context): AppStore =
             instance ?: synchronized(this) {
-                instance ?: AppStore(context.applicationContext).also { instance = it }
+                instance ?: AppStore(context.applicationContext.filesDir).also { instance = it }
             }
 
         // ---------- JSON ----------
@@ -290,7 +289,7 @@ class AppStore private constructor(context: Context) {
             put("tipsSeen", s.tipsSeen)
             put("unit", s.unit)
             put("sheetLength", s.sheetLength); put("sheetWidth", s.sheetWidth); put("saw", s.saw)
-            put("grain", s.grain); put("workshop", s.workshop)
+            put("grain", s.grain)
             put("densities", mapToJson(s.densities))
             put("format", 2)
             put("barPrices", mapToJson(s.barPrices))
@@ -332,7 +331,6 @@ class AppStore private constructor(context: Context) {
                 saw = o.optDouble("saw", 3.0),
                 grain = o.optBoolean("grain", true),
                 densities = jsonToMap(o.optJSONObject("densities")),
-                workshop = o.optBoolean("workshop", false),
             )
         }
     }

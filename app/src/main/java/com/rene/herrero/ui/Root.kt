@@ -37,26 +37,18 @@ private val tabs = listOf(
 
 @Composable
 fun HerreroRoot(store: AppStore) {
-    val workshop = store.settings.value.workshop
-    val rootView = androidx.compose.ui.platform.LocalView.current
-    // Modo taller: pantalla siempre encendida
-    androidx.compose.runtime.DisposableEffect(workshop) {
-        rootView.keepScreenOn = workshop
-        onDispose { rootView.keepScreenOn = false }
-    }
     MaterialTheme(
-        colorScheme = if (workshop) WorkshopColors else HerreroColors,
+        colorScheme = HerreroColors,
         shapes = HerreroShapes,
-        typography = if (workshop) androidx.compose.material3.Typography().scaled(1.25f) else androidx.compose.material3.Typography(),
+        typography = HerreroType,
     ) {
-    androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.material3.LocalMinimumInteractiveComponentSize provides if (workshop) 64.dp else 48.dp,
-    ) {
+    run {
         val nav = rememberNavController()
         val context = androidx.compose.ui.platform.LocalContext.current
         // Revisa en silencio si hay versión nueva al abrir la app
+        val preview = androidx.compose.ui.platform.LocalInspectionMode.current
         androidx.compose.runtime.LaunchedEffect(Unit) {
-            if (!store.updateChecked) {
+            if (!store.updateChecked && !preview) {
                 val r = com.rene.herrero.data.Updater.latest()
                 store.updateChecked = true
                 if (r != null && r.versionCode > com.rene.herrero.data.Updater.currentVersionCode(context)) store.update.value = r

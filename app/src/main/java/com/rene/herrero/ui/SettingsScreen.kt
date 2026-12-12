@@ -133,22 +133,6 @@ fun SettingsScreen(store: AppStore, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Modo taller", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Letras y botones grandes (para usar con guantes), alto contraste, pantalla siempre encendida y avanzar pasos con el volumen.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    androidx.compose.material3.Switch(
-                        checked = store.settings.value.workshop,
-                        onCheckedChange = { on -> store.updateSettings { it.copy(workshop = on) } },
-                    )
-                }
-            }
-
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 Column(Modifier.padding(16.dp).fillMaxWidth()) {
                     Text("Unidades", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("Así se muestran y se escriben todas las medidas.", color = MaterialTheme.colorScheme.onSurfaceVariant)

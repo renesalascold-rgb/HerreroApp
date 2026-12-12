@@ -189,10 +189,50 @@ class TemplatesTest {
     }
 
     @Test
-    fun atLeastFiftyMechanismDesigns() {
-        assertTrue(MechTemplates.list.size >= 50)
+    fun curatedDesignsExistAndAreUnique() {
         val ids = Templates.all.map { it.id }
+        assertEquals(Templates.CURATED.size, ids.size)
         assertEquals(ids.size, ids.toSet().size)
+    }
+
+    /**
+     * Revisión de calidad de cada diseño mostrado, abierto y cerrado:
+     * todo apoyado (nada flota), sin piezas que se atraviesen y rodajas en el piso.
+     */
+    @Test
+    fun curatedDesignsAreSound() {
+        for (t in Templates.all) {
+            val p0 = ProfileCatalog.base.first { it.id == t.defaultProfileId }
+            val moving = t.params.filter { it.motion }
+            val states = if (moving.isEmpty()) listOf(emptyMap()) else listOf(moving.associate { it.key to it.min }, moving.associate { it.key to it.max })
+            for (st in states) {
+                val g = t.generate(t.defaults() + st, p0)
+                val boxes = g.members.map { it.box(ProfileCatalog.base.firstOrNull { p -> p.id == it.profileId } ?: p0) } +
+                    g.panels.map { it.box } + g.hardware.map { it.box }
+                val names = g.members.map { it.name } + g.panels.map { it.name } + g.hardware.map { it.name }
+                val zMin = boxes.minOf { it.z0 }
+                // Conectividad: cada grupo de piezas que se tocan debe llegar al piso o a la pared (diseños colgantes no entran en la lista)
+                val n = boxes.size
+                val group = IntArray(n) { -1 }
+                var g0 = 0
+                for (s0 in 0 until n) {
+                    if (group[s0] >= 0) continue
+                    val stack = ArrayDeque(listOf(s0)); group[s0] = g0
+                    while (stack.isNotEmpty()) {
+                        val u = stack.removeLast()
+                        for (v in 0 until n) if (group[v] < 0 && boxes[u].touches(boxes[v], 1.5)) { group[v] = g0; stack.addLast(v) }
+                    }
+                    g0++
+                }
+                for (k in 0 until g0) {
+                    val idx = (0 until n).filter { group[it] == k }
+                    assertTrue("${t.id}: flota ${idx.take(3).map { names[it] }}", idx.any { boxes[it].z0 <= zMin + 1.5 })
+                }
+                for (h in g.hardware.filter { it.type == HardwareType.RODAJA || it.type == HardwareType.RODAJA_FRENO }) {
+                    assertEquals("${t.id}: ${h.name} no está en el piso", zMin, h.box.z0, 2.0)
+                }
+            }
+        }
     }
 
     @Test

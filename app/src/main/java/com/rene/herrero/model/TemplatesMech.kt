@@ -67,8 +67,8 @@ private fun Builder.drawer(name: String, x0: Double, x1: Double, y0: Double, dep
     panel("$name: costado izq.", material, bx0, by0, zb + 22, 12.0, bd, bh - 12)
     panel("$name: costado der.", material, bx0 + bw - 12, by0, zb + 22, 12.0, bd, bh - 12)
     panel("$name: trasera", material, bx0 + 12, by0 + bd - 12, zb + 22, bw - 24, 12.0, bh - 12)
-    hw(HardwareType.CORREDERA, "$name: corredera izq.", x0, y0, zb + 20, 13.0, depth, 45.0)
-    hw(HardwareType.CORREDERA, "$name: corredera der.", x1 - 13, y0, zb + 20, 13.0, depth, 45.0)
+    hw(HardwareType.CORREDERA, "$name: corredera izq.", x0, y0, zb + 20, 15.0, depth, 45.0)
+    hw(HardwareType.CORREDERA, "$name: corredera der.", x1 - 15, y0, zb + 20, 15.0, depth, 45.0)
     hw(HardwareType.JALADERA, "$name: jaladera", x0 + w / 2 - 64, fy - 25, zb + h / 2 - 10, 128.0, 25.0, 20.0)
 }
 

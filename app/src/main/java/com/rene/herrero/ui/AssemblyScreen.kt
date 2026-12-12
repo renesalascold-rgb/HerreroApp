@@ -56,16 +56,9 @@ import com.rene.herrero.model.StepKind
 import com.rene.herrero.model.newId
 import com.rene.herrero.model.weldJoints
 
-/** Botones de volumen para avanzar de paso en modo taller (los registra la pantalla activa). */
-object VolumeKeys {
-    /** Recibe +1 (subir volumen) o -1 (bajar); regresa true si lo usó. */
-    var handler: ((Int) -> Boolean)? = null
-}
-
 @Composable
 fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
     val profileOf = { id: String -> store.profile(id) }
-    val workshop = store.settings.value.workshop
     val steps = remember(design) { AssemblyPlanner.stepsFor(design, profileOf) }
     if (steps.isEmpty()) {
         Text("Agrega piezas en el plano para generar el paso a paso.", Modifier.padding(24.dp))
@@ -78,11 +71,6 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
     val joints = remember(design) { weldJoints(design, profileOf) }
 
     fun go(d: Int) { index = (index + d).coerceIn(0, steps.size - 1) }
-    val goState by rememberUpdatedState(::go)
-    DisposableEffect(workshop) {
-        VolumeKeys.handler = if (workshop) { d -> goState(d); true } else null
-        onDispose { VolumeKeys.handler = null }
-    }
     fun saveSteps(list: List<AssemblyStep>) = update(design.copy(customSteps = list))
 
     if (editing) {
@@ -104,7 +92,7 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
             view = PlanView.ISO,
             selectedId = null,
             onSelect = {},
-            modifier = Modifier.fillMaxWidth().height(if (workshop) 240.dp else 260.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().height(260.dp).padding(horizontal = 12.dp, vertical = 6.dp),
             resetKey = step.id,
             options = RenderOptions(
                 visible = if (step.show.isEmpty()) null else step.show.toSet(),
@@ -114,7 +102,6 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("$done de ${steps.size} pasos hechos", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            FilterChip(selected = workshop, onClick = { store.updateSettings { it.copy(workshop = !workshop) } }, label = { Text("Modo taller") })
         }
         LinearProgressIndicator(progress = { done / steps.size.toFloat() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
 
@@ -122,9 +109,9 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 Column(Modifier.padding(16.dp).fillMaxWidth()) {
                     Text("Paso ${index + 1} de ${steps.size} · ${step.kind.label}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    Text("${step.kind.emoji} ${step.title}", style = if (workshop) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("${step.kind.emoji} ${step.title}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Text(step.detail, style = if (workshop) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
+                    Text(step.detail, style = MaterialTheme.typography.bodyLarge)
                     if (step.notes.isNotBlank()) {
                         Text("📝 ${step.notes}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                     }
@@ -144,7 +131,7 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val h = if (workshop) 72.dp else 52.dp
+                val h = 52.dp
                 OutlinedButton(onClick = { go(-1) }, enabled = index > 0, modifier = Modifier.weight(1f).heightIn(min = h)) { Text("◀ Anterior") }
                 Button(onClick = {
                     if (step.id !in design.stepsDone) update(design.copy(stepsDone = design.stepsDone + step.id))
@@ -153,16 +140,13 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
                     Text(if (index < steps.size - 1) "Hecho, siguiente ▶" else "Terminar")
                 }
             }
-            if (workshop) {
-                Text("También puedes avanzar con los botones de volumen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-            }
             Spacer(Modifier.height(10.dp))
             Text("Todos los pasos", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             steps.forEachIndexed { i, st ->
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (i == index) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                        .clickable { index = i }.padding(horizontal = 10.dp, vertical = if (workshop) 14.dp else 8.dp),
+                        .clickable { index = i }.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(if (st.id in design.stepsDone) "✓" else "${i + 1}", fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
