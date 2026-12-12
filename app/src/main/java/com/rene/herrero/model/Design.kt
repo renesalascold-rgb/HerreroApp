@@ -88,6 +88,8 @@ data class Panel(
     val sx: Double,
     val sy: Double,
     val sz: Double,
+    /** Cubrecanto: -1 automático, o máscara 1/2 = largos, 4/8 = anchos. */
+    val edges: Int = -1,
 ) {
     val box: Box get() = Box(x, y, z, x + sx, y + sy, z + sz)
 }
@@ -135,6 +137,12 @@ data class Design(
     val notes: String = "",
     val updatedAt: Long = 0L,
     val hardware: List<Hardware> = emptyList(),
+    /** Piezas ya cortadas (ids de barras y tableros) — modo taller. */
+    val cutDone: Set<String> = emptySet(),
+    /** Pasos de armado terminados (ids de paso). */
+    val stepsDone: Set<String> = emptySet(),
+    /** Pasos editados por el usuario; null = se generan del diseño. */
+    val customSteps: List<AssemblyStep>? = null,
 ) {
     fun bounds(profileOf: (String) -> Profile): Box? {
         var b: Box? = null

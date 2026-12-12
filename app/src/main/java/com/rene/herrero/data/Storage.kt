@@ -3,7 +3,9 @@ package com.rene.herrero.data
 import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import com.rene.herrero.model.AssemblyStep
 import com.rene.herrero.model.Axis
+import com.rene.herrero.model.StepKind
 import com.rene.herrero.model.DEFAULT_KERF
 import com.rene.herrero.model.DEFAULT_STOCK
 import com.rene.herrero.model.Design
@@ -32,6 +34,16 @@ data class Settings(
     val tipsSeen: Boolean = false,
     /** Unidad de medida para mostrar: CM (por defecto), MM o IN. */
     val unit: String = "CM",
+    /** Hoja estándar de tablero (mm) y grosor de sierra. */
+    val sheetLength: Double = 2440.0,
+    val sheetWidth: Double = 1220.0,
+    val saw: Double = 3.0,
+    /** Respetar la veta al acomodar piezas en la hoja. */
+    val grain: Boolean = true,
+    /** kg/m³ por material de tablero (si no está, se usa el valor de fábrica). */
+    val densities: Map<String, Double> = emptyMap(),
+    /** Modo taller: botones grandes, alto contraste, pantalla encendida. */
+    val workshop: Boolean = false,
 )
 
 /**
@@ -166,9 +178,24 @@ class AppStore private constructor(context: Context) {
                         put("id", p.id); put("name", p.name); put("material", p.material)
                         put("x", p.x); put("y", p.y); put("z", p.z)
                         put("sx", p.sx); put("sy", p.sy); put("sz", p.sz)
+                        put("edges", p.edges)
                     })
                 }
             })
+            put("cutDone", JSONArray().apply { d.cutDone.forEach { put(it) } })
+            put("stepsDone", JSONArray().apply { d.stepsDone.forEach { put(it) } })
+            d.customSteps?.let { steps ->
+                put("customSteps", JSONArray().apply {
+                    steps.forEach { st ->
+                        put(JSONObject().apply {
+                            put("id", st.id); put("kind", st.kind.name); put("title", st.title)
+                            put("detail", st.detail); put("notes", st.notes); put("welds", st.welds)
+                            put("show", JSONArray().apply { st.show.forEach { put(it) } })
+                            put("focus", JSONArray().apply { st.focus.forEach { put(it) } })
+                        })
+                    }
+                })
+            }
         }
 
         fun readDesign(o: JSONObject): Design {
@@ -200,6 +227,7 @@ class AppStore private constructor(context: Context) {
                         material = p.optString("material", "Madera"),
                         x = p.optDouble("x", 0.0), y = p.optDouble("y", 0.0), z = p.optDouble("z", 0.0),
                         sx = p.optDouble("sx", 100.0), sy = p.optDouble("sy", 100.0), sz = p.optDouble("sz", 18.0),
+                        edges = p.optInt("edges", -1),
                     )
                 }
             }
@@ -215,8 +243,27 @@ class AppStore private constructor(context: Context) {
                     )
                 }
             }
+            fun strings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
+            val customSteps = o.optJSONArray("customSteps")?.let { a ->
+                (0 until a.length()).map { i ->
+                    val st = a.getJSONObject(i)
+                    AssemblyStep(
+                        id = st.optString("id", "paso$i"),
+                        kind = runCatching { StepKind.valueOf(st.optString("kind")) }.getOrDefault(StepKind.OTRO),
+                        title = st.optString("title"),
+                        detail = st.optString("detail"),
+                        show = strings(st.optJSONArray("show")),
+                        focus = strings(st.optJSONArray("focus")),
+                        welds = st.optBoolean("welds", false),
+                        notes = st.optString("notes"),
+                    )
+                }
+            }
             return Design(
                 hardware = hardware,
+                cutDone = strings(o.optJSONArray("cutDone")).toSet(),
+                stepsDone = strings(o.optJSONArray("stepsDone")).toSet(),
+                customSteps = customSteps,
                 id = o.getString("id"),
                 name = o.optString("name", "Proyecto"),
                 members = members,
@@ -242,6 +289,9 @@ class AppStore private constructor(context: Context) {
             put("kerf", s.kerf)
             put("tipsSeen", s.tipsSeen)
             put("unit", s.unit)
+            put("sheetLength", s.sheetLength); put("sheetWidth", s.sheetWidth); put("saw", s.saw)
+            put("grain", s.grain); put("workshop", s.workshop)
+            put("densities", mapToJson(s.densities))
             put("format", 2)
             put("barPrices", mapToJson(s.barPrices))
             put("panelPrices", mapToJson(s.panelPrices))
@@ -277,6 +327,12 @@ class AppStore private constructor(context: Context) {
                 customProfiles = customs,
                 tipsSeen = o.optBoolean("tipsSeen", false),
                 unit = o.optString("unit", "CM"),
+                sheetLength = o.optDouble("sheetLength", 2440.0),
+                sheetWidth = o.optDouble("sheetWidth", 1220.0),
+                saw = o.optDouble("saw", 3.0),
+                grain = o.optBoolean("grain", true),
+                densities = jsonToMap(o.optJSONObject("densities")),
+                workshop = o.optBoolean("workshop", false),
             )
         }
     }

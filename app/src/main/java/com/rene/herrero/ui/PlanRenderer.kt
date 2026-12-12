@@ -8,6 +8,7 @@ import com.rene.herrero.model.Box
 import com.rene.herrero.model.Design
 import com.rene.herrero.model.Profile
 import com.rene.herrero.model.Vec3
+import com.rene.herrero.model.WeldJoint
 import com.rene.herrero.model.fmt
 import kotlin.math.abs
 import kotlin.math.cos
@@ -16,7 +17,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-enum class PlanView(val label: String) { ISO("3D"), FRONT("Frente"), SIDE("Lateral"), TOP("Planta") }
+enum class PlanView(val label: String) { ISO("Isométrica"), FRONT("Frente"), SIDE("Lado"), TOP("Arriba") }
 
 /** Colores y escala de un dibujo. [unit] = pixeles por dp (en PDF, puntos por "dp"). */
 class PlanStyle(
@@ -95,11 +96,30 @@ class Overlay(
     val snapOut: MutableList<FloatArray>? = null,
 )
 
-private class Item(val id: String, val box: Box, val isPanel: Boolean, val axis: Axis?, val length: Double, val color: Int? = null)
+private class Item(
+    val id: String, val box: Box, val isPanel: Boolean, val axis: Axis?, val length: Double, val color: Int? = null,
+    val dimmed: Boolean = false, val focused: Boolean = false,
+)
+
+/**
+ * Opciones de dibujo: vista explosionada (0–1), piezas resaltadas (las demás se ven transparentes),
+ * piezas visibles (paso a paso), uniones de soldadura y cotas generales en 3D.
+ */
+class RenderOptions(
+    val explode: Float = 0f,
+    val focus: Set<String>? = null,
+    val visible: Set<String>? = null,
+    val welds: List<WeldJoint>? = null,
+    val dims3d: Boolean = false,
+)
 
 object PlanRenderer {
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private var opts = RenderOptions()
+    private var weldPts: List<Vec3> = emptyList()
+
+    private fun withAlpha(c: Int, a: Int) = (c and 0x00FFFFFF) or (a shl 24)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -134,8 +154,38 @@ object PlanRenderer {
         showDims: Boolean = true,
         memberColors: Map<String, Int>? = null,
         overlay: Overlay? = null,
+        options: RenderOptions = RenderOptions(),
     ): List<Hit> {
-        val all = items(design, profileOf)
+        var all = items(design, profileOf)
+        options.visible?.let { vis -> all = all.filter { it.id in vis } }
+        val shift = HashMap<String, DoubleArray>()
+        if (options.explode > 0f && all.size > 1) {
+            var bb = all[0].box
+            for (it in all) bb = bb.union(it.box)
+            val cx = (bb.x0 + bb.x1) / 2; val cy = (bb.y0 + bb.y1) / 2; val cz = (bb.z0 + bb.z1) / 2
+            val k = options.explode * 0.9
+            all = all.map { it ->
+                val bx = it.box
+                val dx = ((bx.x0 + bx.x1) / 2 - cx) * k
+                val dy = ((bx.y0 + bx.y1) / 2 - cy) * k
+                val dz = ((bx.z0 + bx.z1) / 2 - cz) * k
+                shift[it.id] = doubleArrayOf(dx, dy, dz)
+                Item(it.id, Box(bx.x0 + dx, bx.y0 + dy, bx.z0 + dz, bx.x1 + dx, bx.y1 + dy, bx.z1 + dz), it.isPanel, it.axis, it.length, it.color)
+            }
+        }
+        val focus = options.focus
+        if (!focus.isNullOrEmpty()) {
+            all = all.map { Item(it.id, it.box, it.isPanel, it.axis, it.length, it.color, dimmed = it.id !in focus, focused = it.id in focus) }
+        }
+        opts = options
+        val vis = options.visible
+        weldPts = options.welds?.filter { vis == null || (it.a in vis && it.b in vis) }?.map { j ->
+            val a = shift[j.a]; val b = shift[j.b]
+            val dx = ((a?.get(0) ?: 0.0) + (b?.get(0) ?: 0.0)) / 2
+            val dy = ((a?.get(1) ?: 0.0) + (b?.get(1) ?: 0.0)) / 2
+            val dz = ((a?.get(2) ?: 0.0) + (b?.get(2) ?: 0.0)) / 2
+            Vec3(j.x + dx, j.y + dy, j.z + dz)
+        } ?: emptyList()
         overlay?.snapOut?.clear()
         if (all.isEmpty() && overlay?.ghost == null) {
             textPaint.color = style.dim
@@ -226,13 +276,15 @@ object PlanRenderer {
                 proj(x, y, z, tmp)
                 sx[i] = tmp[0]; syy[i] = tmp[1]; sd[i] = tmp[2]
             }
-            val base = when {
-                it.id == selectedId -> style.selected
+            val base0 = when {
+                it.id == selectedId || it.focused -> style.selected
                 it.color != null -> it.color
                 it.isPanel -> style.panel
                 else -> memberColors?.get(it.id) ?: style.member
             }
-            val edge = if (it.isPanel) style.panelEdge else style.memberEdge
+            val base = if (it.dimmed) withAlpha(base0, 0x40) else base0
+            val edge0 = if (it.isPanel) style.panelEdge else style.memberEdge
+            val edge = if (it.dimmed) withAlpha(edge0, 0x50) else edge0
             for ((idx, n) in faces) {
                 val nx1 = n[0] * cy - n[1] * sy
                 val ny1 = n[0] * sy + n[1] * cy
@@ -266,6 +318,41 @@ object PlanRenderer {
             stroke.color = f.edge
             c.drawPath(path, stroke)
             hits += Hit(f.id, f.pts)
+        }
+
+        // Uniones de soldadura
+        if (weldPts.isNotEmpty()) {
+            val t3 = DoubleArray(3)
+            for (pt in weldPts) {
+                proj(pt.x, pt.y, pt.z, t3)
+                drawWeld(c, t3[0].toFloat(), t3[1].toFloat(), style)
+            }
+        }
+        // Cotas generales sobre las aristas del mueble
+        if (opts.dims3d) {
+            val pa = DoubleArray(3); val pb = DoubleArray(3)
+            val off = maxOf(b.sx, b.sy, b.sz) * 0.06
+            fun edge3(x0: Double, y0: Double, z0: Double, x1: Double, y1: Double, z1: Double, label: String) {
+                proj(x0, y0, z0, pa); proj(x1, y1, z1, pb)
+                stroke.color = style.selected
+                stroke.strokeWidth = 1.4f * style.unit
+                c.drawLine(pa[0].toFloat(), pa[1].toFloat(), pb[0].toFloat(), pb[1].toFloat(), stroke)
+                fill.color = style.selected
+                c.drawCircle(pa[0].toFloat(), pa[1].toFloat(), 2.5f * style.unit, fill)
+                c.drawCircle(pb[0].toFloat(), pb[1].toFloat(), 2.5f * style.unit, fill)
+                val mx = ((pa[0] + pb[0]) / 2).toFloat(); val my = ((pa[1] + pb[1]) / 2).toFloat()
+                textPaint.textSize = 12 * style.unit
+                textPaint.textAlign = Paint.Align.CENTER
+                val tw = textPaint.measureText(label)
+                fill.color = 0xDD111111.toInt()
+                c.drawRoundRect(mx - tw / 2 - 5 * style.unit, my - 11 * style.unit, mx + tw / 2 + 5 * style.unit, my + 5 * style.unit, 6 * style.unit, 6 * style.unit, fill)
+                textPaint.color = 0xFFFFFFFF.toInt()
+                c.drawText(label, mx, my, textPaint)
+                textPaint.textAlign = Paint.Align.LEFT
+            }
+            edge3(b.x0, b.y0 - off, b.z0, b.x1, b.y0 - off, b.z0, "Largo ${Units.len(b.sx)}")
+            edge3(b.x1 + off, b.y0, b.z0, b.x1 + off, b.y1, b.z0, "Fondo ${Units.len(b.sy)}")
+            edge3(b.x0 - off, b.y0 - off, b.z0, b.x0 - off, b.y0 - off, b.z1, "Alto ${Units.len(b.sz)}")
         }
 
         if (overlay != null) {
@@ -364,16 +451,29 @@ object PlanRenderer {
         for ((it, r) in ordered) {
             val x0 = su(r.u0); val x1 = su(r.u1)
             val y0 = sv(r.v1); val y1 = sv(r.v0)
-            fill.color = when {
-                it.id == selectedId -> style.selected
+            val base0 = when {
+                it.id == selectedId || it.focused -> style.selected
                 it.color != null -> it.color
                 it.isPanel -> style.panel
                 else -> memberColors?.get(it.id) ?: style.member
             }
+            fill.color = if (it.dimmed) withAlpha(base0, 0x40) else base0
             c.drawRect(x0, y0, x1, y1, fill)
-            stroke.color = if (it.isPanel) style.panelEdge else style.memberEdge
+            val edge0 = if (it.isPanel) style.panelEdge else style.memberEdge
+            stroke.color = if (it.dimmed) withAlpha(edge0, 0x50) else edge0
             c.drawRect(x0, y0, x1, y1, stroke)
             hits += Hit(it.id, floatArrayOf(x0, y0, x1, y0, x1, y1, x0, y1))
+        }
+
+        if (weldPts.isNotEmpty()) {
+            for (pt in weldPts) {
+                val (pu, pv) = when (view) {
+                    PlanView.FRONT -> pt.x to pt.z
+                    PlanView.SIDE -> pt.y to pt.z
+                    else -> pt.x to pt.y
+                }
+                drawWeld(c, su(pu), sv(pv), style)
+            }
         }
 
         if (overlay != null) {
@@ -441,6 +541,15 @@ object PlanRenderer {
             }
         }
         return hits
+    }
+
+    private fun drawWeld(c: Canvas, x: Float, y: Float, style: PlanStyle) {
+        val u = style.unit
+        fill.color = 0xFFFFD54F.toInt()
+        c.drawCircle(x, y, 3.8f * u, fill)
+        stroke.color = 0xFFB34700.toInt()
+        stroke.strokeWidth = 1.2f * u
+        c.drawCircle(x, y, 3.8f * u, stroke)
     }
 
     private fun drawSnap(c: Canvas, x: Float, y: Float, active: Boolean, style: PlanStyle) {

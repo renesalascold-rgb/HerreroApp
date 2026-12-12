@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -36,7 +37,21 @@ private val tabs = listOf(
 
 @Composable
 fun HerreroRoot(store: AppStore) {
-    MaterialTheme(colorScheme = HerreroColors, shapes = HerreroShapes) {
+    val workshop = store.settings.value.workshop
+    val rootView = androidx.compose.ui.platform.LocalView.current
+    // Modo taller: pantalla siempre encendida
+    androidx.compose.runtime.DisposableEffect(workshop) {
+        rootView.keepScreenOn = workshop
+        onDispose { rootView.keepScreenOn = false }
+    }
+    MaterialTheme(
+        colorScheme = if (workshop) WorkshopColors else HerreroColors,
+        shapes = HerreroShapes,
+        typography = if (workshop) androidx.compose.material3.Typography().scaled(1.25f) else androidx.compose.material3.Typography(),
+    ) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalMinimumInteractiveComponentSize provides if (workshop) 64.dp else 48.dp,
+    ) {
         val nav = rememberNavController()
         val context = androidx.compose.ui.platform.LocalContext.current
         // Revisa en silencio si hay versión nueva al abrir la app
@@ -116,4 +131,5 @@ fun HerreroRoot(store: AppStore) {
             }
         }
     }
+}
 }

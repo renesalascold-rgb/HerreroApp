@@ -78,6 +78,45 @@ val HerreroColors = darkColorScheme(
     error = Color(0xFFFF6B6B),
 )
 
+/** Alto contraste para el modo taller: negro, blanco y amarillo. */
+val WorkshopColors = darkColorScheme(
+    primary = Color(0xFFFFD000),
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFF3D3300),
+    onPrimaryContainer = Color(0xFFFFF3B0),
+    secondary = Color.White,
+    onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF2A2A2A),
+    onSecondaryContainer = Color.White,
+    tertiary = Color(0xFFFFD000),
+    background = Color.Black,
+    onBackground = Color.White,
+    surface = Color.Black,
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF1C1C1C),
+    onSurfaceVariant = Color(0xFFEDEDED),
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0E0E0E),
+    surfaceContainer = Color(0xFF161616),
+    surfaceContainerHigh = Color(0xFF1F1F1F),
+    surfaceContainerHighest = Color(0xFF2A2A2A),
+    outline = Color.White,
+    outlineVariant = Color(0xFF8A8A8A),
+    error = Color(0xFFFF5252),
+)
+
+/** Letras más grandes para el modo taller. */
+fun androidx.compose.material3.Typography.scaled(f: Float): androidx.compose.material3.Typography {
+    fun androidx.compose.ui.text.TextStyle.sc() = copy(fontSize = fontSize * f, lineHeight = lineHeight * f)
+    return androidx.compose.material3.Typography(
+        displayLarge = displayLarge.sc(), displayMedium = displayMedium.sc(), displaySmall = displaySmall.sc(),
+        headlineLarge = headlineLarge.sc(), headlineMedium = headlineMedium.sc(), headlineSmall = headlineSmall.sc(),
+        titleLarge = titleLarge.sc(), titleMedium = titleMedium.sc(), titleSmall = titleSmall.sc(),
+        bodyLarge = bodyLarge.sc(), bodyMedium = bodyMedium.sc(), bodySmall = bodySmall.sc(),
+        labelLarge = labelLarge.sc(), labelMedium = labelMedium.sc(), labelSmall = labelSmall.sc(),
+    )
+}
+
 val HerreroShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),

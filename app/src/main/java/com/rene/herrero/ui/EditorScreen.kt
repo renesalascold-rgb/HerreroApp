@@ -102,6 +102,9 @@ import com.rene.herrero.model.Snapping
 import com.rene.herrero.model.Vec3
 import com.rene.herrero.model.fmt
 import com.rene.herrero.model.newId
+import com.rene.herrero.model.weightKg
+import com.rene.herrero.model.edgeMask
+import com.rene.herrero.model.edgeText
 
 /**
  * Lienzo con el plano: en 3D se gira arrastrando, en 2D se desplaza; pellizcar hace zoom y tocar selecciona.
@@ -122,6 +125,7 @@ fun InteractivePlan(
     activeSnap: Int = -1,
     onSnapTap: ((Int) -> Unit)? = null,
     onDoubleTap: (() -> Unit)? = null,
+    options: RenderOptions = RenderOptions(),
 ) {
     val density = LocalDensity.current.density
     val hits = remember { arrayOf<List<Hit>>(emptyList()) }
@@ -190,6 +194,7 @@ fun InteractivePlan(
             hits[0] = PlanRenderer.draw(
                 c.nativeCanvas, 0f, 0f, size.width, size.height, design, profileOf,
                 view, camera, selectedId, PlanStyle.screen(density), memberColors = memberColors, overlay = overlay,
+                options = options,
             )
         }
     }
@@ -270,15 +275,20 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
             },
             windowInsets = WindowInsets(0.dp),
         )
-        TabRow(selectedTabIndex = tab) {
-            listOf("Plano", "Tubos", "Cortes", "Notas").forEachIndexed { i, label ->
+        androidx.compose.material3.ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+            listOf("Plano", "Tubos", "Cortes", "Armado", "Notas").forEachIndexed { i, label ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
             }
         }
         when (tab) {
             0 -> PlanTab(store, design, { d, record -> update(d, record) }, { d -> design = d })
             1 -> TubesTab(store, design, onPrices)
-            2 -> CutsTab(store, design, onPrices)
+            2 -> CutsTab(
+                store, design, onPrices,
+                onSavePdf = { pdfLauncher.launch(design.name.replace(Regex("[^A-Za-z0-9áéíóúñÁÉÍÓÚÑ _-]"), "") + " - plano.pdf") },
+                onToggleCut = { key -> update(design.copy(cutDone = if (key in design.cutDone) design.cutDone - key else design.cutDone + key)) },
+            )
+            3 -> AssemblyTab(store, design) { d -> update(d) }
             else -> NotesTab(design) { update(design.copy(notes = it)) }
         }
     }
@@ -307,6 +317,9 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
     var selectedId by remember { mutableStateOf<String?>(null) }
     var big by remember { mutableStateOf(false) }
     var colored by remember { mutableStateOf(false) }
+    var explode by remember { mutableStateOf(0f) }
+    var showDims3d by remember { mutableStateOf(true) }
+    var showWelds by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     var showAddHw by remember { mutableStateOf(false) }
     var measuresOpen by remember { mutableStateOf(true) }
@@ -367,7 +380,10 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                 FilterChip(selected = view == v, onClick = { view = v }, label = { Text(v.label) })
             }
             FilterChip(selected = colored, onClick = { colored = !colored }, label = { Text("Colores") })
+            FilterChip(selected = showDims3d, onClick = { showDims3d = !showDims3d }, label = { Text("Cotas") })
+            FilterChip(selected = showWelds, onClick = { showWelds = !showWelds }, label = { Text("Soldaduras") })
         }
+        val joints = remember(design, showWelds) { if (showWelds) com.rene.herrero.model.weldJoints(design, profileOf) else null }
         Box(Modifier.fillMaxWidth().height(if (big) 460.dp else 280.dp).padding(horizontal = 12.dp)) {
             InteractivePlan(
                 design = design,
@@ -383,6 +399,12 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                 activeSnap = activeSnap,
                 onSnapTap = if (placing) ({ i -> snapTo(i, cycle = true) }) else null,
                 onDoubleTap = if (placing) ({ commitGhost() }) else null,
+                options = RenderOptions(
+                    explode = if (placing) 0f else explode,
+                    focus = if (!placing && selectedId != null) setOf(selectedId!!) else null,
+                    welds = joints,
+                    dims3d = showDims3d && view == PlanView.ISO && !placing,
+                ),
             )
             Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
                 SmallRoundButton(onClick = { resetKey++ }) { Icon(Icons.Filled.Refresh, contentDescription = "Centrar vista") }
@@ -401,6 +423,12 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
+        if (!placing) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Explosionada", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(92.dp))
+                androidx.compose.material3.Slider(value = explode, onValueChange = { explode = it }, modifier = Modifier.weight(1f))
+            }
+        }
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp),
@@ -859,6 +887,12 @@ private fun MemberEditor(
             }
         },
     ) {
+        Text(
+            "${profile.name} · ${profileDesc(profile)}\nLargo ${Units.len(m.length)} · corte ${m.cutA}° / ${m.cutB}° · ${kg(m.weightKg(profile))}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
         OutlinedTextField(
             value = m.name, onValueChange = { onChange(m.copy(name = it)) },
             label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -931,6 +965,12 @@ private fun PanelEditor(
 ) {
     var step by remember { mutableStateOf(10.0) }
     EditorCard("Editar tablero", onClose) {
+        Text(
+            "${p.material} · ${Units.dims(p.sx, p.sy, p.sz)} · ${kg(p.weightKg())} · canto: ${edgeText(p.edgeMask())}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
         OutlinedTextField(
             value = p.name, onValueChange = { onChange(p.copy(name = it)) },
             label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -947,6 +987,14 @@ private fun PanelEditor(
             NumberField("Fondo (Y)", p.sy, { if (it > 0) onChange(p.copy(sy = it)) }, Modifier.weight(1f))
         }
         NumberField("Grosor", p.sz, { if (it > 0) onChange(p.copy(sz = it)) }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(6.dp))
+        Text("Cubrecanto", style = MaterialTheme.typography.labelLarge)
+        val mask = p.edgeMask()
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(1 to "Largo 1", 2 to "Largo 2", 4 to "Ancho 1", 8 to "Ancho 2").forEach { (bit, label) ->
+                FilterChip(selected = mask and bit != 0, onClick = { onChange(p.copy(edges = mask xor bit)) }, label = { Text(label) })
+            }
+        }
         Spacer(Modifier.height(6.dp))
         NudgePad(step, { step = it }) { dx, dy, dz -> onChange(p.copy(x = p.x + dx, y = p.y + dy, z = p.z + dz)) }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))

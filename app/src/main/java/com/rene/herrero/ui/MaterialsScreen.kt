@@ -105,6 +105,24 @@ fun MaterialsScreen(store: AppStore) {
                 }
             }
             item {
+                SectionTitle("Densidad de tableros (para el peso)")
+                Text(
+                    "kg por metro cúbico. Pino ~500, triplay ~550, MDF ~750. El acero se calcula a 7850 kg/m³ (7.85 g/cm³).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            items(com.rene.herrero.model.Densities.defaults.keys.toList(), key = { "dens_$it" }) { mat ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(mat, Modifier.weight(1f))
+                    NumberField(
+                        "kg/m³", com.rene.herrero.model.Densities.of(mat, settings.densities),
+                        { v -> if (v > 0) store.updateSettings { it.copy(densities = it.densities + (mat to v)) } },
+                        Modifier.width(160.dp), suffix = "kg/m³",
+                    )
+                }
+            }
+            item {
                 SectionTitle("Tableros: precio por m²")
             }
             items(materials, key = { "mat_$it" }) { mat ->

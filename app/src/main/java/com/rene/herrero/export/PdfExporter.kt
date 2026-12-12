@@ -7,6 +7,8 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import com.rene.herrero.data.AppStore
 import com.rene.herrero.model.CutListCalculator
+import com.rene.herrero.model.OrderBuilder
+import com.rene.herrero.model.SheetPacker
 import com.rene.herrero.model.Design
 import com.rene.herrero.model.fmt
 import com.rene.herrero.ui.Camera
@@ -41,6 +43,12 @@ object PdfExporter {
     private val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     fun export(context: Context, uri: Uri, design: Design, store: AppStore) {
+        context.contentResolver.openOutputStream(uri)?.use { write(it, design, store) }
+            ?: error("No se pudo abrir el archivo para escribir")
+    }
+
+    /** Escribe el PDF completo: 3D, vistas con cotas, cortes de metal, hojas de tablero y tabla de pedido. */
+    fun write(out: java.io.OutputStream, design: Design, store: AppStore) {
         val profileOf = { id: String -> store.profile(id) }
         val settings = store.settings.value
         val report = CutListCalculator.compute(
@@ -218,8 +226,66 @@ object PdfExporter {
                 }
             }
             doc.finishPage(page)
-            context.contentResolver.openOutputStream(uri)?.use { doc.writeTo(it) }
-                ?: error("No se pudo abrir el archivo para escribir")
+
+            // ---- Hojas de tablero (2 por hoja de papel)
+            val order = OrderBuilder.build(design, report, profileOf, settings.densities)
+            val groups = SheetPacker.plan(design, settings.sheetLength, settings.sheetWidth, settings.saw, settings.grain)
+            val layouts = groups.flatMap { g -> g.sheets.mapIndexed { i, sh -> Triple(g, i, sh) } }
+            layouts.chunked(2).forEach { pair ->
+                val pg = newPage()
+                val cc = pg.canvas
+                header(cc, "Plano de cortes de tableros · sierra ${Units.len(settings.saw)}" + if (settings.grain) " · respetando veta" else "")
+                var yy = M + 50f
+                for ((g, i, sh) in pair) {
+                    cc.drawText("${g.material} ${Units.len(g.thickness)} · hoja ${i + 1} de ${g.sheets.size} · ${Units.num(sh.width)} × ${Units.len(sh.height)} · desperdicio ${Math.round(sh.wastePct)} %", M, yy, h2)
+                    val boxH = (H - M - 60f) / 2 - 30f
+                    com.rene.herrero.ui.drawSheet(cc, M, yy + 8f, W - 2 * M, boxH, sh, order.tagOfPanel, settings.grain, 0.75f, dark = false)
+                    yy += boxH + 40f
+                }
+                doc.finishPage(pg)
+            }
+
+            // ---- Tabla de pedido
+            var tp = newPage()
+            var tc = tp.canvas
+            header(tc, "Tabla de pedido · peso total ${String.format(Locale.US, "%.1f", order.totalKg)} kg")
+            var ty = M + 50f
+            val cols = floatArrayOf(M, M + 34f, M + 230f, M + 400f, M + 560f, M + 600f, M + 680f)
+            fun tableHeader() {
+                listOf("#", "PIEZA", "MATERIAL", "MEDIDAS (${Units.unit.suffix})", "CANT.", "CANTO / CORTE", "PESO").forEachIndexed { i, t -> tc.drawText(t, cols[i], ty, small) }
+                ty += 4f
+                tc.drawLine(M, ty, W - M, ty, line)
+                ty += 12f
+            }
+            tableHeader()
+            for (r in order.rows) {
+                if (ty + 14f > H - M) {
+                    doc.finishPage(tp)
+                    tp = newPage(); tc = tp.canvas
+                    header(tc, "Tabla de pedido (continuación)")
+                    ty = M + 50f
+                    tableHeader()
+                }
+                fillP.color = if (r.isMetal) TubeColors.of(r.colorIndex) else com.rene.herrero.ui.sheetColors[(r.tag.toIntOrNull() ?: 0) % com.rene.herrero.ui.sheetColors.size]
+                tc.drawRect(cols[0], ty - 9f, cols[0] + 22f, ty + 3f, fillP)
+                tc.drawText(r.tag, cols[0] + 4f, ty, body)
+                var nm = r.names.joinToString(", ")
+                while (nm.length > 3 && body.measureText(nm) > cols[2] - cols[1] - 6f) nm = nm.dropLast(4) + "…"
+                tc.drawText(nm, cols[1], ty, body)
+                var mat = r.material
+                while (mat.length > 3 && body.measureText(mat) > cols[3] - cols[2] - 6f) mat = mat.dropLast(4) + "…"
+                tc.drawText(mat, cols[2], ty, body)
+                tc.drawText(if (r.isMetal) Units.num(r.length) else "${Units.num(r.length)} × ${Units.num(r.width)} × ${Units.num(r.thickness)}", cols[3], ty, body)
+                tc.drawText("${r.qty}", cols[4], ty, body)
+                tc.drawText(if (r.isMetal) r.angles else r.edges, cols[5], ty, body)
+                tc.drawText(String.format(Locale.US, "%.1f kg", r.totalKg), cols[6], ty, body)
+                ty += 14f
+            }
+            ty += 8f
+            tc.drawText("Acero ${String.format(Locale.US, "%.1f", order.steelKg)} kg · tableros ${String.format(Locale.US, "%.1f", order.woodKg)} kg · total ${String.format(Locale.US, "%.1f", order.totalKg)} kg", M, ty, h2)
+            doc.finishPage(tp)
+
+            doc.writeTo(out)
         } finally {
             doc.close()
         }

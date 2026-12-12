@@ -263,3 +263,93 @@ class SnappingTest {
         assertEquals(0.0, best.z0, 0.01)
     }
 }
+
+class SheetsTest {
+    private fun piece(i: Int, l: Double, w: Double) = SheetPiece("p$i", "Pieza $i", "MDF", l, w, 18.0)
+
+    @Test
+    fun piecesStayInsideSheetAndDoNotOverlap() {
+        val ps = (0 until 14).map { piece(it, 600.0 + it * 20, 300.0 + it * 10) }
+        val (sheets, over) = SheetPacker.pack(ps, 2440.0, 1220.0, 3.0, grain = false)
+        assertTrue(over.isEmpty())
+        assertEquals(14, sheets.sumOf { it.placed.size })
+        for (s in sheets) {
+            for (p in s.placed) {
+                assertTrue(p.x >= 0 && p.y >= 0 && p.x + p.w <= 2440.0 + 1e-6 && p.y + p.h <= 1220.0 + 1e-6)
+            }
+            for (i in s.placed.indices) for (j in i + 1 until s.placed.size) {
+                val a = s.placed[i]; val b = s.placed[j]
+                // Entre piezas queda al menos el grosor de la sierra
+                val apart = a.x + a.w + 3.0 <= b.x + 1e-6 || b.x + b.w + 3.0 <= a.x + 1e-6 ||
+                    a.y + a.h + 3.0 <= b.y + 1e-6 || b.y + b.h + 3.0 <= a.y + 1e-6
+                assertTrue("piezas encimadas", apart)
+            }
+        }
+    }
+
+    @Test
+    fun grainKeepsPiecesUnrotated() {
+        val ps = (0 until 6).map { piece(it, 1000.0, 400.0) }
+        val (sheets, _) = SheetPacker.pack(ps, 2440.0, 1220.0, 3.0, grain = true)
+        assertTrue(sheets.flatMap { it.placed }.none { it.rotated })
+        // 2 a lo largo × 3 a lo ancho = 6 en una hoja
+        assertEquals(1, sheets.size)
+    }
+
+    @Test
+    fun hugePieceIsReportedAsOversize() {
+        val (sheets, over) = SheetPacker.pack(listOf(piece(1, 3000.0, 1500.0)), 2440.0, 1220.0, 3.0, true)
+        assertTrue(sheets.isEmpty())
+        assertEquals(1, over.size)
+    }
+
+    @Test
+    fun edgeBandingAutoRule() {
+        val mdf = Panel("a", "A", "MDF", 0.0, 0.0, 0.0, 500.0, 300.0, 18.0)
+        val wood = mdf.copy(material = "Madera")
+        assertEquals(15, mdf.edgeMask())
+        assertEquals(0, wood.edgeMask())
+        assertEquals("4 lados", edgeText(15))
+        assertEquals("1 largo + 2 anchos", edgeText(1 or 4 or 8))
+    }
+
+    @Test
+    fun weightsUseSteelAndWoodDensity() {
+        val p = ProfileCatalog.base.first { it.id == "ptr_1_14" }
+        val m = Member("m", "Pata", p.id, Axis.Z, 0.0, 0.0, 0.0, 1000.0)
+        assertEquals(p.kgPerM, m.weightKg(p), 1e-9)
+        val board = Panel("t", "Tabla", "MDF", 0.0, 0.0, 0.0, 1000.0, 1000.0, 18.0)
+        assertEquals(0.018 * 750.0, board.weightKg(), 1e-6)
+    }
+}
+
+class AssemblyTest {
+    private fun profile(id: String) = ProfileCatalog.base.first { it.id == id }
+
+    @Test
+    fun tableStepsCoverEveryPiece() {
+        val t = Templates.byId("mesa_comedor")!!
+        val g = t.generate(t.defaults() + ("inferior" to 1.0), profile(t.defaultProfileId))
+        val d = Design("x", "Mesa", g.members, g.panels)
+        val steps = AssemblyPlanner.generate(d) { profile(it) }
+        val kinds = steps.map { it.kind }
+        assertEquals(StepKind.CORTAR, kinds.first())
+        assertEquals(StepKind.ACABADO, kinds.last())
+        assertTrue(StepKind.SOLDAR in kinds && StepKind.ESCUADRAR in kinds && StepKind.MONTAR in kinds)
+        // Al soldar ya se ven todas las barras; al final, todo
+        val soldar = steps.first { it.kind == StepKind.SOLDAR }
+        assertEquals(d.members.map { it.id }.toSet(), soldar.show.toSet())
+        assertEquals((d.members.map { it.id } + d.panels.map { it.id }).toSet(), steps.last().show.toSet())
+        // Los pasos de punteo van sumando piezas
+        val punteo = steps.filter { it.kind == StepKind.PUNTEAR }
+        for (i in 1 until punteo.size) assertTrue(punteo[i].show.size > punteo[i - 1].show.size)
+    }
+
+    @Test
+    fun weldJointsMatchJointCount() {
+        val t = Templates.byId("mesa_comedor")!!
+        val g = t.generate(t.defaults(), profile(t.defaultProfileId))
+        val d = Design("x", "Mesa", g.members, g.panels)
+        assertEquals(8, weldJoints(d) { profile(it) }.size)
+    }
+}
