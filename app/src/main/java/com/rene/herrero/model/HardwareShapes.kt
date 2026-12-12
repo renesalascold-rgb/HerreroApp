@@ -13,7 +13,7 @@ class HwShape(val box: Box, val color: Long, val cylAxis: Axis? = null, val meta
 object HardwareShapes {
     const val STEEL = 0xFFB9C1C8
     const val ZINC = 0xFFD9DEE2
-    const val RUBBER = 0xFF2A2A2C
+    const val RUBBER = 0xFF3C3F43
     const val RED = 0xFFD32F2F
 
     fun of(h: Hardware): List<HwShape> {

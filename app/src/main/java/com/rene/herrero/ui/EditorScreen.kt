@@ -496,7 +496,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                         OutlinedButton(onClick = onAr, modifier = Modifier.weight(1f)) { Text("Ver en mi cuarto") }
                     }
                 }
-                if (arInfo.checked && !arInfo.supported) {
+                if (arInfo.checked && !arInfo.supported && arInfo.reason.isNotEmpty()) {
                     Text(arInfo.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -784,11 +784,11 @@ private fun MeasuresCard(
             }
             if (moving.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
-                androidx.compose.material3.Button(
+                FilledTonalButton(
                     onClick = { playing = true },
                     enabled = !playing,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (playing) "Moviendo…" else "▶ Probar mecanismo") }
+                ) { Text(if (playing) "Moviendo…" else "Probar mecanismo") }
             }
             if (open) {
                 if (handEdited) {

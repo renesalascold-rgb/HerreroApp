@@ -165,7 +165,7 @@ fun RealisticViewerScreen(store: AppStore, designId: String, onBack: () -> Unit,
         }
         if (ar.supported) {
             Button(onClick = onAr, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) { Text("Ver en mi cuarto (realidad aumentada)") }
-        } else if (ar.checked) {
+        } else if (ar.checked && ar.reason.isNotEmpty()) {
             Text(
                 ar.reason,
                 style = MaterialTheme.typography.bodySmall,
@@ -230,7 +230,7 @@ fun rememberArAvailability(): ArAvailability {
             a = runCatching { ArCoreApk.getInstance().checkAvailability(context) }.getOrNull()
         }
         state = when {
-            a == null -> ArAvailability(true, false, "No se pudo revisar la realidad aumentada en este teléfono.")
+            a == null -> ArAvailability(true, false, "")
             a.isSupported -> ArAvailability(true, true, "")
             a == ArCoreApk.Availability.UNSUPPORTED_DEVICE_NOT_CAPABLE ->
                 ArAvailability(true, false, "\"Ver en mi cuarto\" no está disponible: este teléfono no es compatible con ARCore (realidad aumentada de Google).")
