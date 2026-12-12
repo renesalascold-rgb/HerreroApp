@@ -1,0 +1,397 @@
+package com.rene.herrero.ui
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import com.rene.herrero.model.Axis
+import com.rene.herrero.model.Box
+import com.rene.herrero.model.Design
+import com.rene.herrero.model.Profile
+import com.rene.herrero.model.fmt
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+enum class PlanView(val label: String) { ISO("3D"), FRONT("Frente"), SIDE("Lateral"), TOP("Planta") }
+
+/** Colores y escala de un dibujo. [unit] = pixeles por dp (en PDF, puntos por "dp"). */
+class PlanStyle(
+    val member: Int,
+    val memberEdge: Int,
+    val panel: Int,
+    val panelEdge: Int,
+    val selected: Int,
+    val dim: Int,
+    val text: Int,
+    val ground: Int,
+    val unit: Float,
+) {
+    companion object {
+        fun screen(unit: Float) = PlanStyle(
+            member = 0xFF9AA4AE.toInt(),
+            memberEdge = 0xFF1E2226.toInt(),
+            panel = 0xB0B9844F.toInt(),
+            panelEdge = 0xFF5A3D22.toInt(),
+            selected = 0xFFFF7A1A.toInt(),
+            dim = 0xFFA8A8A8.toInt(),
+            text = 0xFFE6E6E6.toInt(),
+            ground = 0x22FFFFFF,
+            unit = unit,
+        )
+
+        fun print(unit: Float) = PlanStyle(
+            member = 0xFFC9CED4.toInt(),
+            memberEdge = 0xFF1A1A1A.toInt(),
+            panel = 0x88D9B38C.toInt(),
+            panelEdge = 0xFF6B4A2B.toInt(),
+            selected = 0xFFE8650A.toInt(),
+            dim = 0xFF333333.toInt(),
+            text = 0xFF111111.toInt(),
+            ground = 0x18000000,
+            unit = unit,
+        )
+    }
+}
+
+/** Cámara del dibujo: giro (yaw), inclinación (pitch), zoom y desplazamiento en pixeles. */
+data class Camera(
+    val yaw: Float = -0.65f,
+    val pitch: Float = 0.5f,
+    val zoom: Float = 1f,
+    val panX: Float = 0f,
+    val panY: Float = 0f,
+)
+
+/** Zona tocable de una pieza dibujada (polígono en pixeles). */
+class Hit(val id: String, val poly: FloatArray) {
+    fun contains(px: Float, py: Float): Boolean {
+        var inside = false
+        val n = poly.size / 2
+        var j = n - 1
+        for (i in 0 until n) {
+            val xi = poly[2 * i]; val yi = poly[2 * i + 1]
+            val xj = poly[2 * j]; val yj = poly[2 * j + 1]
+            if ((yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi + 1e-9f) + xi) inside = !inside
+            j = i
+        }
+        return inside
+    }
+}
+
+fun List<Hit>.pick(x: Float, y: Float): String? = asReversed().firstOrNull { it.contains(x, y) }?.id
+
+private class Item(val id: String, val box: Box, val isPanel: Boolean, val axis: Axis?, val length: Double)
+
+object PlanRenderer {
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun items(design: Design, profileOf: (String) -> Profile): List<Item> =
+        design.members.map { Item(it.id, it.box(profileOf(it.profileId)), false, it.axis, it.length) } +
+            design.panels.map { Item(it.id, it.box, true, null, 0.0) }
+
+    /**
+     * Dibuja el diseño en el rectángulo (left, top, width, height) y regresa las zonas tocables.
+     */
+    fun draw(
+        c: Canvas,
+        left: Float, top: Float, width: Float, height: Float,
+        design: Design,
+        profileOf: (String) -> Profile,
+        view: PlanView,
+        camera: Camera,
+        selectedId: String?,
+        style: PlanStyle,
+        showDims: Boolean = true,
+    ): List<Hit> {
+        val all = items(design, profileOf)
+        if (all.isEmpty()) {
+            textPaint.color = style.dim
+            textPaint.textSize = 14 * style.unit
+            textPaint.textAlign = Paint.Align.CENTER
+            c.drawText("Sin piezas todavía: agrega una barra", left + width / 2, top + height / 2, textPaint)
+            textPaint.textAlign = Paint.Align.LEFT
+            return emptyList()
+        }
+        var b = all[0].box
+        for (it in all) b = b.union(it.box)
+        return if (view == PlanView.ISO) drawIso(c, left, top, width, height, all, b, camera, selectedId, style, showDims)
+        else drawOrtho(c, left, top, width, height, all, b, view, camera, selectedId, style, showDims)
+    }
+
+    // ------------------------------------------------------------------ 3D
+
+    private val faces = arrayOf(
+        intArrayOf(0, 2, 6, 4) to doubleArrayOf(-1.0, 0.0, 0.0),
+        intArrayOf(1, 3, 7, 5) to doubleArrayOf(1.0, 0.0, 0.0),
+        intArrayOf(0, 1, 5, 4) to doubleArrayOf(0.0, -1.0, 0.0),
+        intArrayOf(2, 3, 7, 6) to doubleArrayOf(0.0, 1.0, 0.0),
+        intArrayOf(0, 1, 3, 2) to doubleArrayOf(0.0, 0.0, -1.0),
+        intArrayOf(4, 5, 7, 6) to doubleArrayOf(0.0, 0.0, 1.0),
+    )
+
+    private class Face(val id: String, val pts: FloatArray, val depth: Double, val color: Int, val edge: Int)
+
+    private fun shade(color: Int, k: Double): Int {
+        val a = (color ushr 24) and 0xFF
+        val r = (((color shr 16) and 0xFF) * k).toInt().coerceIn(0, 255)
+        val g = (((color shr 8) and 0xFF) * k).toInt().coerceIn(0, 255)
+        val bl = ((color and 0xFF) * k).toInt().coerceIn(0, 255)
+        return (a shl 24) or (r shl 16) or (g shl 8) or bl
+    }
+
+    private fun drawIso(
+        c: Canvas, left: Float, top: Float, w: Float, h: Float,
+        all: List<Item>, b: Box, cam: Camera, selectedId: String?, style: PlanStyle, showDims: Boolean,
+    ): List<Hit> {
+        val cy = cos(cam.yaw.toDouble()); val sy = sin(cam.yaw.toDouble())
+        val cp = cos(cam.pitch.toDouble()); val sp = sin(cam.pitch.toDouble())
+        val mx = (b.x0 + b.x1) / 2; val my = (b.y0 + b.y1) / 2; val mz = (b.z0 + b.z1) / 2
+        val diag = sqrt(b.sx * b.sx + b.sy * b.sy + b.sz * b.sz).coerceAtLeast(1.0)
+        val scale = min(w, h) * 0.86 / diag * cam.zoom
+        val ox = left + w / 2 + cam.panX
+        val oy = top + h / 2 + cam.panY
+
+        fun proj(x: Double, y: Double, z: Double, out: DoubleArray) {
+            val px = x - mx; val py = y - my; val pz = z - mz
+            val x1 = px * cy - py * sy
+            val y1 = px * sy + py * cy
+            out[0] = ox + x1 * scale
+            out[1] = oy - (pz * cp + y1 * sp) * scale
+            out[2] = y1 * cp - pz * sp
+        }
+
+        // Piso: sombra suave bajo el mueble
+        run {
+            val tmp = DoubleArray(3)
+            val pad = diag * 0.06
+            val path = Path()
+            val corners = listOf(b.x0 - pad to b.y0 - pad, b.x1 + pad to b.y0 - pad, b.x1 + pad to b.y1 + pad, b.x0 - pad to b.y1 + pad)
+            corners.forEachIndexed { i, (x, y) ->
+                proj(x, y, b.z0, tmp)
+                if (i == 0) path.moveTo(tmp[0].toFloat(), tmp[1].toFloat()) else path.lineTo(tmp[0].toFloat(), tmp[1].toFloat())
+            }
+            path.close()
+            fill.color = style.ground
+            c.drawPath(path, fill)
+        }
+
+        val list = ArrayList<Face>()
+        val tmp = DoubleArray(3)
+        val sx = DoubleArray(8); val syy = DoubleArray(8); val sd = DoubleArray(8)
+        // Luz: desde arriba, un poco a la izquierda y hacia el observador
+        val lu = -0.35; val lv = 0.8; val ld = -0.48
+        for (it in all) {
+            val bx = it.box
+            for (i in 0 until 8) {
+                val x = if (i and 1 == 0) bx.x0 else bx.x1
+                val y = if (i and 2 == 0) bx.y0 else bx.y1
+                val z = if (i and 4 == 0) bx.z0 else bx.z1
+                proj(x, y, z, tmp)
+                sx[i] = tmp[0]; syy[i] = tmp[1]; sd[i] = tmp[2]
+            }
+            val base = when {
+                it.id == selectedId -> style.selected
+                it.isPanel -> style.panel
+                else -> style.member
+            }
+            val edge = if (it.isPanel) style.panelEdge else style.memberEdge
+            for ((idx, n) in faces) {
+                val nx1 = n[0] * cy - n[1] * sy
+                val ny1 = n[0] * sy + n[1] * cy
+                val nz = n[2]
+                val nd = ny1 * cp - nz * sp
+                if (nd >= -1e-6) continue
+                val nv = nz * cp + ny1 * sp
+                val light = (nx1 * lu + nv * lv + nd * ld).coerceAtLeast(0.0)
+                val k = 0.5 + 0.6 * light
+                val pts = FloatArray(8)
+                var depth = 0.0
+                for (j in 0 until 4) {
+                    pts[2 * j] = sx[idx[j]].toFloat()
+                    pts[2 * j + 1] = syy[idx[j]].toFloat()
+                    depth += sd[idx[j]]
+                }
+                list += Face(it.id, pts, depth / 4, shade(base, k), edge)
+            }
+        }
+        list.sortByDescending { it.depth }
+        stroke.strokeWidth = 0.8f * style.unit
+        val hits = ArrayList<Hit>(list.size)
+        val path = Path()
+        for (f in list) {
+            path.reset()
+            path.moveTo(f.pts[0], f.pts[1])
+            for (j in 1 until 4) path.lineTo(f.pts[2 * j], f.pts[2 * j + 1])
+            path.close()
+            fill.color = f.color
+            c.drawPath(path, fill)
+            stroke.color = f.edge
+            c.drawPath(path, stroke)
+            hits += Hit(f.id, f.pts)
+        }
+
+        if (showDims) {
+            textPaint.color = style.dim
+            textPaint.textSize = 12 * style.unit
+            textPaint.textAlign = Paint.Align.LEFT
+            c.drawText(
+                "${fmt(b.sx)} × ${fmt(b.sy)} × ${fmt(b.sz)} mm  (largo × fondo × alto)",
+                left + 10 * style.unit, top + h - 10 * style.unit, textPaint,
+            )
+        }
+        return hits
+    }
+
+    // ------------------------------------------------------------------ Vistas 2D
+
+    private class Rect2(val u0: Double, val v0: Double, val u1: Double, val v1: Double, val depth: Double)
+
+    private fun rectFor(b: Box, view: PlanView): Rect2 = when (view) {
+        PlanView.FRONT -> Rect2(b.x0, b.z0, b.x1, b.z1, (b.y0 + b.y1) / 2)
+        PlanView.SIDE -> Rect2(b.y0, b.z0, b.y1, b.z1, -(b.x0 + b.x1) / 2)
+        else -> Rect2(b.x0, b.y0, b.x1, b.y1, -(b.z0 + b.z1) / 2)
+    }
+
+    /** Eje del modelo que va horizontal (u) y vertical (v) en cada vista. */
+    private fun uAxis(view: PlanView) = if (view == PlanView.SIDE) Axis.Y else Axis.X
+    private fun vAxis(view: PlanView) = if (view == PlanView.TOP) Axis.Y else Axis.Z
+
+    private fun drawOrtho(
+        c: Canvas, left: Float, top: Float, w: Float, h: Float,
+        all: List<Item>, b: Box, view: PlanView, cam: Camera, selectedId: String?, style: PlanStyle, showDims: Boolean,
+    ): List<Hit> {
+        val u = style.unit
+        val br = rectFor(b, view)
+        val du = (br.u1 - br.u0).coerceAtLeast(1.0)
+        val dv = (br.v1 - br.v0).coerceAtLeast(1.0)
+        val mL = if (showDims) 46 * u else 12 * u
+        val mR = if (showDims) 58 * u else 12 * u
+        val mT = 16 * u
+        val mB = if (showDims) 42 * u else 12 * u
+        val availW = (w - mL - mR).coerceAtLeast(10f)
+        val availH = (h - mT - mB).coerceAtLeast(10f)
+        val scale = min(availW / du, availH / dv) * cam.zoom
+        val cx = left + mL + availW / 2 + cam.panX
+        val cyy = top + mT + availH / 2 + cam.panY
+        val uc = (br.u0 + br.u1) / 2; val vc = (br.v0 + br.v1) / 2
+        fun su(v: Double) = (cx + (v - uc) * scale).toFloat()
+        fun sv(v: Double) = (cyy - (v - vc) * scale).toFloat()
+
+        // Línea de piso en frente y lateral
+        if (view != PlanView.TOP) {
+            stroke.color = style.dim
+            stroke.strokeWidth = 1f * u
+            c.drawLine(su(br.u0) - 14 * u, sv(br.v0), su(br.u1) + 14 * u, sv(br.v0), stroke)
+        }
+
+        val ordered = all.map { it to rectFor(it.box, view) }.sortedByDescending { it.second.depth }
+        val hits = ArrayList<Hit>(ordered.size)
+        stroke.strokeWidth = 1f * u
+        for ((it, r) in ordered) {
+            val x0 = su(r.u0); val x1 = su(r.u1)
+            val y0 = sv(r.v1); val y1 = sv(r.v0)
+            fill.color = when {
+                it.id == selectedId -> style.selected
+                it.isPanel -> style.panel
+                else -> style.member
+            }
+            c.drawRect(x0, y0, x1, y1, fill)
+            stroke.color = if (it.isPanel) style.panelEdge else style.memberEdge
+            c.drawRect(x0, y0, x1, y1, stroke)
+            hits += Hit(it.id, floatArrayOf(x0, y0, x1, y0, x1, y1, x0, y1))
+        }
+
+        if (showDims) {
+            // Cota horizontal total (abajo)
+            dimH(c, su(br.u0), su(br.u1), sv(br.v0) + 24 * u, fmt(du), style, style.dim)
+            // Cota vertical total (izquierda)
+            dimV(c, sv(br.v0), sv(br.v1), su(br.u0) - 24 * u, fmt(dv), style, style.dim)
+
+            // Marcas de nivel a la derecha: inicio de cada pieza "horizontal" en esta vista
+            val levels = sortedSetOf<Long>()
+            for ((_, r) in ordered) {
+                if (r.v1 - r.v0 < dv * 0.5) {
+                    levels += Math.round(r.v0 - br.v0)
+                    levels += Math.round(r.v1 - br.v0)
+                }
+            }
+            levels += Math.round(dv)
+            val xr = su(br.u1) + 10 * u
+            textPaint.textSize = 10 * u
+            textPaint.color = style.dim
+            textPaint.textAlign = Paint.Align.LEFT
+            stroke.color = style.dim
+            stroke.strokeWidth = 0.8f * u
+            var lastY = Float.MAX_VALUE
+            for (lv in levels) {
+                val y = sv(br.v0 + lv)
+                if (abs(lastY - y) < 12 * u) continue
+                c.drawLine(xr, y, xr + 8 * u, y, stroke)
+                c.drawText(lv.toString(), xr + 11 * u, y + 3.5f * u, textPaint)
+                lastY = y
+            }
+
+            // Cota de la pieza seleccionada
+            val sel = all.firstOrNull { it.id == selectedId }
+            if (sel != null) {
+                val r = rectFor(sel.box, view)
+                if (r.u1 - r.u0 >= r.v1 - r.v0 || sel.isPanel) {
+                    dimH(c, su(r.u0), su(r.u1), sv(r.v1) - 12 * u, fmt(r.u1 - r.u0), style, style.selected)
+                }
+                if (r.v1 - r.v0 > r.u1 - r.u0 || sel.isPanel) {
+                    dimV(c, sv(r.v0), sv(r.v1), su(r.u0) - 12 * u, fmt(r.v1 - r.v0), style, style.selected)
+                }
+            }
+        }
+        return hits
+    }
+
+    /** Cota horizontal con flechas y texto centrado arriba de la línea. */
+    fun dimH(c: Canvas, x0: Float, x1: Float, y: Float, label: String, style: PlanStyle, color: Int) {
+        val u = style.unit
+        stroke.color = color
+        stroke.strokeWidth = 0.9f * u
+        c.drawLine(x0, y, x1, y, stroke)
+        c.drawLine(x0, y - 5 * u, x0, y + 5 * u, stroke)
+        c.drawLine(x1, y - 5 * u, x1, y + 5 * u, stroke)
+        val a = min(6 * u, abs(x1 - x0) / 3)
+        c.drawLine(x0, y, x0 + a, y - a / 2, stroke); c.drawLine(x0, y, x0 + a, y + a / 2, stroke)
+        c.drawLine(x1, y, x1 - a, y - a / 2, stroke); c.drawLine(x1, y, x1 - a, y + a / 2, stroke)
+        textPaint.color = color
+        textPaint.textSize = 11 * u
+        textPaint.textAlign = Paint.Align.CENTER
+        c.drawText(label, (x0 + x1) / 2, y - 4 * u, textPaint)
+        textPaint.textAlign = Paint.Align.LEFT
+    }
+
+    /** Cota vertical con texto girado. */
+    fun dimV(c: Canvas, yBottom: Float, yTop: Float, x: Float, label: String, style: PlanStyle, color: Int) {
+        val u = style.unit
+        stroke.color = color
+        stroke.strokeWidth = 0.9f * u
+        c.drawLine(x, yBottom, x, yTop, stroke)
+        c.drawLine(x - 5 * u, yBottom, x + 5 * u, yBottom, stroke)
+        c.drawLine(x - 5 * u, yTop, x + 5 * u, yTop, stroke)
+        val a = min(6 * u, abs(yBottom - yTop) / 3)
+        c.drawLine(x, yTop, x - a / 2, yTop + a, stroke); c.drawLine(x, yTop, x + a / 2, yTop + a, stroke)
+        c.drawLine(x, yBottom, x - a / 2, yBottom - a, stroke); c.drawLine(x, yBottom, x + a / 2, yBottom - a, stroke)
+        textPaint.color = color
+        textPaint.textSize = 11 * u
+        textPaint.textAlign = Paint.Align.CENTER
+        c.save()
+        val my = (yBottom + yTop) / 2
+        c.rotate(-90f, x - 4 * u, my)
+        c.drawText(label, x - 4 * u, my, textPaint)
+        c.restore()
+        textPaint.textAlign = Paint.Align.LEFT
+    }
+
+    @Suppress("unused")
+    private fun maxOf3(a: Double, b: Double, c: Double) = max(a, max(b, c))
+}

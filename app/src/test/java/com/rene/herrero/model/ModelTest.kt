@@ -1,0 +1,119 @@
+package com.rene.herrero.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProfilesTest {
+    @Test
+    fun ptrOneInchCal14WeightIsReasonable() {
+        val p = ProfileCatalog.base.first { it.id == "ptr_1_14" }
+        // 25.4 × 25.4 × 1.9 mm → ≈ 1.40 kg/m sin radios (tablas comerciales ~1.3–1.4)
+        assertEquals(1.40, p.kgPerM, 0.05)
+    }
+
+    @Test
+    fun soleraAndAngleAreas() {
+        val sol = ProfileCatalog.base.first { it.id == "sol_1_18" }
+        assertEquals(25.4 * 3.175, sol.areaMm2, 0.01)
+        val ang = ProfileCatalog.base.first { it.id == "ang_1_18" }
+        assertEquals(3.175 * (25.4 + 25.4 - 3.175), ang.areaMm2, 0.01)
+    }
+
+    @Test
+    fun allCatalogIdsUnique() {
+        val ids = ProfileCatalog.base.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+    }
+}
+
+class CutListTest {
+    @Test
+    fun packsPiecesIntoBarsWithKerf() {
+        val pieces = listOf(2000.0, 2000.0, 2000.0, 1000.0)
+        val (bars, over) = CutListCalculator.packBars(pieces, 6000.0, 3.0)
+        assertTrue(over.isEmpty())
+        // 2000+2000 caben con dos cortes; la tercera de 2000 ya no (6000-4006 = 1994), así que van 2 tramos
+        assertEquals(2, bars.size)
+        assertEquals(listOf(2000.0, 2000.0, 1000.0), bars[0].pieces)
+        assertEquals(listOf(2000.0), bars[1].pieces)
+    }
+
+    @Test
+    fun exactFitUsesSingleBar() {
+        val (bars, _) = CutListCalculator.packBars(listOf(3000.0, 2997.0), 6000.0, 3.0)
+        assertEquals(1, bars.size)
+    }
+
+    @Test
+    fun oversizePiecesAreReported() {
+        val (bars, over) = CutListCalculator.packBars(listOf(6500.0, 500.0), 6000.0, 3.0)
+        assertEquals(listOf(6500.0), over)
+        assertEquals(1, bars.size)
+    }
+
+    @Test
+    fun groupsEqualCuts() {
+        val t = Templates.byId("mesa_comedor")!!
+        val p = ProfileCatalog.base.first { it.id == t.defaultProfileId }
+        val g = t.generate(t.defaults(), p)
+        val d = Design("x", "Mesa", g.members, g.panels)
+        val r = CutListCalculator.compute(d, { id -> ProfileCatalog.base.first { it.id == id } }, { 0.0 }, emptyMap())
+        val groups = r.profiles.single().groups
+        // 4 patas iguales, 2 largueros iguales, 2 travesaños iguales
+        assertEquals(listOf(4, 2, 2).sorted(), groups.map { it.qty }.sorted())
+        assertEquals(8, r.joints)
+    }
+}
+
+class TemplatesTest {
+    private fun profile(id: String) = ProfileCatalog.base.first { it.id == id }
+
+    @Test
+    fun everyTemplateBuildsSomething() {
+        for (t in Templates.all) {
+            val g = t.generate(t.defaults(), profile(t.defaultProfileId))
+            assertTrue("${t.id} sin barras", g.members.isNotEmpty())
+            assertTrue("${t.id} con largos inválidos", g.members.all { it.length > 0 })
+            val ids = g.members.map { it.id } + g.panels.map { it.id }
+            assertEquals("${t.id} ids repetidos", ids.size, ids.toSet().size)
+        }
+    }
+
+    @Test
+    fun diningTableMatchesRequestedSize() {
+        val t = Templates.byId("mesa_comedor")!!
+        val p = profile(t.defaultProfileId)
+        val g = t.generate(t.defaults(), p)
+        val d = Design("x", "Mesa", g.members, g.panels)
+        val b = d.bounds { profile(it) }!!
+        assertEquals(1600.0, b.sx, 0.01)
+        assertEquals(900.0, b.sy, 0.01)
+        assertEquals(760.0, b.sz, 0.01)
+        // Patas: alto total menos cubierta
+        val leg = g.members.first { it.axis == Axis.Z }
+        assertEquals(730.0, leg.length, 0.01)
+        // Larguero entre patas: largo del marco menos dos perfiles
+        val apron = g.members.first { it.axis == Axis.X }
+        assertEquals(1600.0 - 2 * 40.0 - 2 * p.sectionW, apron.length, 0.01)
+    }
+
+    @Test
+    fun valuesAreClampedToRange() {
+        val t = Templates.byId("banco")!!
+        val g = t.generate(mapOf("largo" to 99999.0), profile(t.defaultProfileId))
+        val d = Design("x", "Banco", g.members, g.panels)
+        val b = d.bounds { profile(it) }!!
+        assertEquals(3000.0, b.sx, 0.01)
+    }
+
+    @Test
+    fun bedFrameFitsMattressWithClearance() {
+        val t = Templates.byId("base_cama")!!
+        val g = t.generate(t.defaults(), profile(t.defaultProfileId))
+        val d = Design("x", "Cama", g.members, g.panels)
+        val b = d.bounds { profile(it) }!!
+        assertEquals(1900.0 + 40.0, b.sx, 0.01)
+        assertEquals(1350.0 + 40.0, b.sy, 0.01)
+    }
+}

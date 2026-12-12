@@ -1,0 +1,203 @@
+package com.rene.herrero.data
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import com.rene.herrero.model.Axis
+import com.rene.herrero.model.DEFAULT_KERF
+import com.rene.herrero.model.DEFAULT_STOCK
+import com.rene.herrero.model.Design
+import com.rene.herrero.model.Member
+import com.rene.herrero.model.Panel
+import com.rene.herrero.model.Profile
+import com.rene.herrero.model.ProfileCatalog
+import com.rene.herrero.model.ProfileType
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class Settings(
+    val stock: Double = DEFAULT_STOCK,
+    val kerf: Double = DEFAULT_KERF,
+    /** Precio por tramo, por id de perfil. Lo captura el usuario (no se inventan precios). */
+    val barPrices: Map<String, Double> = emptyMap(),
+    /** Precio por m², por material de tablero. */
+    val panelPrices: Map<String, Double> = emptyMap(),
+    val customProfiles: List<Profile> = emptyList(),
+)
+
+/**
+ * Guarda todo en archivos JSON dentro de la app (sin internet, sin cuentas).
+ * Diseños: files/designs/<id>.json · Ajustes: files/settings.json
+ */
+class AppStore private constructor(context: Context) {
+    private val dir = File(context.filesDir, "designs").apply { mkdirs() }
+    private val settingsFile = File(context.filesDir, "settings.json")
+
+    val designs = mutableStateListOf<Design>()
+    val settings = mutableStateOf(Settings())
+
+    init {
+        settings.value = runCatching { readSettings(JSONObject(settingsFile.readText())) }.getOrDefault(Settings())
+        val loaded = dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
+            runCatching { readDesign(JSONObject(f.readText())) }.getOrNull()
+        }
+        designs.addAll(loaded.sortedByDescending { it.updatedAt })
+    }
+
+    val allProfiles: List<Profile> get() = ProfileCatalog.base + settings.value.customProfiles
+
+    fun profile(id: String): Profile =
+        allProfiles.firstOrNull { it.id == id } ?: ProfileCatalog.fallback
+
+    fun design(id: String): Design? = designs.firstOrNull { it.id == id }
+
+    fun save(design: Design) {
+        val d = design.copy(updatedAt = System.currentTimeMillis())
+        val i = designs.indexOfFirst { it.id == d.id }
+        if (i >= 0) designs.removeAt(i)
+        designs.add(0, d)
+        runCatching { File(dir, "${d.id}.json").writeText(writeDesign(d).toString()) }
+    }
+
+    fun delete(id: String) {
+        designs.removeAll { it.id == id }
+        File(dir, "$id.json").delete()
+    }
+
+    fun updateSettings(transform: (Settings) -> Settings) {
+        val s = transform(settings.value)
+        settings.value = s
+        runCatching { settingsFile.writeText(writeSettings(s).toString()) }
+    }
+
+    companion object {
+        @Volatile private var instance: AppStore? = null
+        fun get(context: Context): AppStore =
+            instance ?: synchronized(this) {
+                instance ?: AppStore(context.applicationContext).also { instance = it }
+            }
+
+        // ---------- JSON ----------
+
+        fun writeDesign(d: Design): JSONObject = JSONObject().apply {
+            put("id", d.id)
+            put("name", d.name)
+            put("templateId", d.templateId ?: "")
+            put("templateProfileId", d.templateProfileId ?: "")
+            put("notes", d.notes)
+            put("updatedAt", d.updatedAt)
+            put("params", JSONObject().apply { d.params.forEach { (k, v) -> put(k, v) } })
+            put("members", JSONArray().apply {
+                d.members.forEach { m ->
+                    put(JSONObject().apply {
+                        put("id", m.id); put("name", m.name); put("profileId", m.profileId)
+                        put("axis", m.axis.name); put("x", m.x); put("y", m.y); put("z", m.z)
+                        put("length", m.length); put("rotated", m.rotated)
+                        put("cutA", m.cutA); put("cutB", m.cutB)
+                    })
+                }
+            })
+            put("panels", JSONArray().apply {
+                d.panels.forEach { p ->
+                    put(JSONObject().apply {
+                        put("id", p.id); put("name", p.name); put("material", p.material)
+                        put("x", p.x); put("y", p.y); put("z", p.z)
+                        put("sx", p.sx); put("sy", p.sy); put("sz", p.sz)
+                    })
+                }
+            })
+        }
+
+        fun readDesign(o: JSONObject): Design {
+            val params = mutableMapOf<String, Double>()
+            o.optJSONObject("params")?.let { po -> po.keys().forEach { k -> params[k] = po.optDouble(k, 0.0) } }
+            val members = mutableListOf<Member>()
+            o.optJSONArray("members")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val m = a.getJSONObject(i)
+                    members += Member(
+                        id = m.getString("id"),
+                        name = m.optString("name", "Barra"),
+                        profileId = m.optString("profileId", ProfileCatalog.fallback.id),
+                        axis = runCatching { Axis.valueOf(m.getString("axis")) }.getOrDefault(Axis.X),
+                        x = m.optDouble("x", 0.0), y = m.optDouble("y", 0.0), z = m.optDouble("z", 0.0),
+                        length = m.optDouble("length", 100.0),
+                        rotated = m.optBoolean("rotated", false),
+                        cutA = m.optInt("cutA", 90), cutB = m.optInt("cutB", 90),
+                    )
+                }
+            }
+            val panels = mutableListOf<Panel>()
+            o.optJSONArray("panels")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val p = a.getJSONObject(i)
+                    panels += Panel(
+                        id = p.getString("id"),
+                        name = p.optString("name", "Tablero"),
+                        material = p.optString("material", "Madera"),
+                        x = p.optDouble("x", 0.0), y = p.optDouble("y", 0.0), z = p.optDouble("z", 0.0),
+                        sx = p.optDouble("sx", 100.0), sy = p.optDouble("sy", 100.0), sz = p.optDouble("sz", 18.0),
+                    )
+                }
+            }
+            return Design(
+                id = o.getString("id"),
+                name = o.optString("name", "Proyecto"),
+                members = members,
+                panels = panels,
+                templateId = o.optString("templateId", "").ifBlank { null },
+                templateProfileId = o.optString("templateProfileId", "").ifBlank { null },
+                params = params,
+                notes = o.optString("notes", ""),
+                updatedAt = o.optLong("updatedAt", 0L),
+            )
+        }
+
+        private fun mapToJson(m: Map<String, Double>) = JSONObject().apply { m.forEach { (k, v) -> put(k, v) } }
+        private fun jsonToMap(o: JSONObject?): Map<String, Double> {
+            if (o == null) return emptyMap()
+            val r = mutableMapOf<String, Double>()
+            o.keys().forEach { k -> r[k] = o.optDouble(k, 0.0) }
+            return r
+        }
+
+        fun writeSettings(s: Settings): JSONObject = JSONObject().apply {
+            put("stock", s.stock)
+            put("kerf", s.kerf)
+            put("barPrices", mapToJson(s.barPrices))
+            put("panelPrices", mapToJson(s.panelPrices))
+            put("customProfiles", JSONArray().apply {
+                s.customProfiles.forEach { p ->
+                    put(JSONObject().apply {
+                        put("id", p.id); put("type", p.type.name); put("name", p.name)
+                        put("a", p.a); put("b", p.b); put("t", p.t)
+                    })
+                }
+            })
+        }
+
+        fun readSettings(o: JSONObject): Settings {
+            val customs = mutableListOf<Profile>()
+            o.optJSONArray("customProfiles")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val p = a.getJSONObject(i)
+                    customs += Profile(
+                        id = p.getString("id"),
+                        type = runCatching { ProfileType.valueOf(p.getString("type")) }.getOrDefault(ProfileType.PTR_CUADRADO),
+                        name = p.optString("name", "Perfil"),
+                        a = p.optDouble("a", 25.4), b = p.optDouble("b", 25.4), t = p.optDouble("t", 1.9),
+                        custom = true,
+                    )
+                }
+            }
+            return Settings(
+                stock = o.optDouble("stock", DEFAULT_STOCK),
+                kerf = o.optDouble("kerf", DEFAULT_KERF),
+                barPrices = jsonToMap(o.optJSONObject("barPrices")),
+                panelPrices = jsonToMap(o.optJSONObject("panelPrices")),
+                customProfiles = customs,
+            )
+        }
+    }
+}

@@ -1,0 +1,226 @@
+package com.rene.herrero.export
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import com.rene.herrero.data.AppStore
+import com.rene.herrero.model.CutListCalculator
+import com.rene.herrero.model.Design
+import com.rene.herrero.model.fmt
+import com.rene.herrero.ui.Camera
+import com.rene.herrero.ui.PlanRenderer
+import com.rene.herrero.ui.PlanStyle
+import com.rene.herrero.ui.PlanView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Exporta el plano a PDF tamaño carta horizontal:
+ *  1) Vista 3D con medidas generales
+ *  2) Frente, lateral y planta con cotas
+ *  3+) Lista de cortes, acomodo en tramos, tableros y notas
+ */
+object PdfExporter {
+    private const val W = 792f   // 11 in × 72
+    private const val H = 612f   // 8.5 in × 72
+    private const val M = 36f
+
+    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 18f; isFakeBoldText = true; color = 0xFF111111.toInt() }
+    private val h2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f; isFakeBoldText = true; color = 0xFF111111.toInt() }
+    private val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 9.5f; color = 0xFF222222.toInt() }
+    private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 8f; color = 0xFF555555.toInt() }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 0.8f; color = 0xFF333333.toInt() }
+    private val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    fun export(context: Context, uri: Uri, design: Design, store: AppStore) {
+        val profileOf = { id: String -> store.profile(id) }
+        val settings = store.settings.value
+        val report = CutListCalculator.compute(
+            design, profileOf, { settings.barPrices[it] ?: 0.0 }, settings.panelPrices, settings.stock, settings.kerf,
+        )
+        val style = PlanStyle.print(0.75f)
+        val date = SimpleDateFormat("d 'de' MMMM yyyy", Locale("es", "MX")).format(Date())
+        val doc = PdfDocument()
+        var pageNo = 0
+        fun newPage(): PdfDocument.Page {
+            pageNo++
+            return doc.startPage(PdfDocument.PageInfo.Builder(W.toInt(), H.toInt(), pageNo).create())
+        }
+        fun header(c: Canvas, subtitle: String) {
+            c.drawText(design.name, M, M + 6f, title)
+            c.drawText(subtitle, M, M + 22f, body)
+            val right = "HerreroApp · $date · hoja $pageNo · medidas en mm"
+            c.drawText(right, W - M - small.measureText(right), M + 6f, small)
+            c.drawLine(M, M + 30f, W - M, M + 30f, line)
+        }
+
+        try {
+            // ---- Hoja 1: 3D
+            run {
+                val page = newPage()
+                val c = page.canvas
+                val b = design.bounds(profileOf)
+                header(c, if (b != null) "Vista general · ${fmt(b.sx)} × ${fmt(b.sy)} × ${fmt(b.sz)} mm (largo × fondo × alto)" else "Vista general")
+                PlanRenderer.draw(c, M, M + 40f, W - 2 * M, H - 2 * M - 40f, design, profileOf, PlanView.ISO, Camera(), null, style)
+                doc.finishPage(page)
+            }
+            // ---- Hoja 2: vistas con cotas
+            run {
+                val page = newPage()
+                val c = page.canvas
+                header(c, "Vistas con cotas")
+                val top = M + 44f
+                val colW = (W - 2 * M - 20f) / 2
+                val rowH = (H - top - M - 20f) / 2
+                val views = listOf(
+                    Triple(PlanView.FRONT, M, top),
+                    Triple(PlanView.SIDE, M + colW + 20f, top),
+                    Triple(PlanView.TOP, M, top + rowH + 20f),
+                )
+                for ((v, x, y) in views) {
+                    c.drawText(v.label.uppercase(), x, y, h2)
+                    c.drawRect(x, y + 6f, x + colW, y + rowH, line)
+                    PlanRenderer.draw(c, x + 2f, y + 8f, colW - 4f, rowH - 10f, design, profileOf, v, Camera(), null, style)
+                }
+                // Isométrico pequeño en el cuarto cuadro
+                val x = M + colW + 20f
+                val y = top + rowH + 20f
+                c.drawText("3D", x, y, h2)
+                c.drawRect(x, y + 6f, x + colW, y + rowH, line)
+                PlanRenderer.draw(c, x + 2f, y + 8f, colW - 4f, rowH - 10f, design, profileOf, PlanView.ISO, Camera(), null, style, showDims = false)
+                doc.finishPage(page)
+            }
+            // ---- Hojas de cortes
+            var page = newPage()
+            var c = page.canvas
+            header(c, "Lista de cortes · tramo de ${fmt(settings.stock)} mm · disco de ${fmt(settings.kerf)} mm")
+            var y = M + 50f
+            fun ensure(space: Float) {
+                if (y + space > H - M) {
+                    doc.finishPage(page)
+                    page = newPage()
+                    c = page.canvas
+                    header(c, "Lista de cortes (continuación)")
+                    y = M + 50f
+                }
+            }
+            val totalBars = report.profiles.sumOf { it.barsToBuy }
+            c.drawText(
+                "Comprar: $totalBars tramos · acero ${String.format(Locale.US, "%.1f", report.totalWeightKg)} kg · " +
+                    "${report.cuts} cortes · ${report.joints} uniones · cordón aprox. ${fmt(report.weldLengthMm / 10)} cm",
+                M, y, body,
+            )
+            y += 14f
+            if (report.hasPrices) {
+                c.drawText("Costo estimado de material: $" + String.format(Locale.US, "%,.2f", report.totalCost), M, y, body)
+                y += 14f
+            }
+            y += 6f
+            for (pr in report.profiles) {
+                ensure(60f)
+                c.drawText("${pr.profile.name}  (${pr.profile.description})", M, y, h2)
+                y += 14f
+                c.drawText(
+                    "Comprar ${pr.barsToBuy} tramo(s) · ${pr.pieceCount} piezas · ${String.format(Locale.US, "%.2f", pr.totalLength / 1000)} m · " +
+                        "${String.format(Locale.US, "%.1f", pr.weightKg)} kg",
+                    M, y, body,
+                )
+                y += 14f
+                c.drawText("CANT.", M, y, small); c.drawText("LARGO", M + 50f, y, small)
+                c.drawText("CORTE", M + 120f, y, small); c.drawText("PIEZAS", M + 190f, y, small)
+                y += 4f
+                c.drawLine(M, y, W - M, y, line)
+                y += 11f
+                for (g in pr.groups) {
+                    ensure(14f)
+                    c.drawText("${g.qty} ×", M, y, body)
+                    c.drawText("${fmt(g.length)} mm", M + 50f, y, body)
+                    c.drawText(g.anglesLabel, M + 120f, y, body)
+                    var names = g.names.distinct().joinToString(", ")
+                    val maxW = W - M - (M + 190f)
+                    while (names.length > 3 && body.measureText(names) > maxW) names = names.dropLast(4) + "…"
+                    c.drawText(names, M + 190f, y, body)
+                    y += 13f
+                }
+                y += 4f
+                // Acomodo en tramos
+                pr.bars.forEachIndexed { i, bar ->
+                    ensure(26f)
+                    val bx = M + 60f
+                    val bw = W - M - bx - 70f
+                    c.drawText("Tramo ${i + 1}", M, y + 9f, small)
+                    var x = bx
+                    val k = bw / bar.stock.toFloat()
+                    fillP.color = 0xFFEEEEEE.toInt()
+                    c.drawRect(bx, y, bx + bw, y + 12f, fillP)
+                    bar.pieces.forEachIndexed { j, p ->
+                        val pw = (p * k).toFloat()
+                        fillP.color = if (j % 2 == 0) 0xFFFFC08A.toInt() else 0xFFE8D2B0.toInt()
+                        c.drawRect(x, y, x + pw, y + 12f, fillP)
+                        c.drawRect(x, y, x + pw, y + 12f, line)
+                        val label = fmt(p)
+                        if (small.measureText(label) < pw - 2) c.drawText(label, x + (pw - small.measureText(label)) / 2, y + 9f, small)
+                        x += pw + (bar.kerf * k).toFloat()
+                    }
+                    c.drawRect(bx, y, bx + bw, y + 12f, line)
+                    c.drawText("sobra ${fmt(bar.leftover)}", bx + bw + 6f, y + 9f, small)
+                    y += 18f
+                }
+                if (pr.oversize.isNotEmpty()) {
+                    ensure(14f)
+                    c.drawText("Piezas más largas que el tramo (empalmar): ${pr.oversize.joinToString { fmt(it) }} mm", M, y, body)
+                    y += 14f
+                }
+                y += 10f
+            }
+            if (report.panels.isNotEmpty()) {
+                ensure(40f)
+                c.drawText("Tableros", M, y, h2)
+                y += 16f
+                for (pl in report.panels) {
+                    ensure(14f)
+                    val d = pl.dims
+                    c.drawText("${pl.panel.name} · ${pl.panel.material}", M, y, body)
+                    c.drawText("${fmt(d[0])} × ${fmt(d[1])} × ${fmt(d[2])} mm", M + 260f, y, body)
+                    c.drawText(String.format(Locale.US, "%.2f m²", pl.areaM2), M + 420f, y, body)
+                    y += 13f
+                }
+                y += 10f
+            }
+            if (design.notes.isNotBlank()) {
+                ensure(40f)
+                c.drawText("Notas", M, y, h2)
+                y += 16f
+                for (raw in design.notes.lines()) {
+                    for (ln in wrap(raw, W - 2 * M)) {
+                        ensure(13f)
+                        c.drawText(ln, M, y, body)
+                        y += 13f
+                    }
+                }
+            }
+            doc.finishPage(page)
+            context.contentResolver.openOutputStream(uri)?.use { doc.writeTo(it) }
+                ?: error("No se pudo abrir el archivo para escribir")
+        } finally {
+            doc.close()
+        }
+    }
+
+    private fun wrap(text: String, maxW: Float): List<String> {
+        if (text.isEmpty()) return listOf("")
+        val out = mutableListOf<String>()
+        var cur = ""
+        for (word in text.split(' ')) {
+            val test = if (cur.isEmpty()) word else "$cur $word"
+            if (body.measureText(test) > maxW && cur.isNotEmpty()) {
+                out += cur; cur = word
+            } else cur = test
+        }
+        if (cur.isNotEmpty()) out += cur
+        return out
+    }
+}
