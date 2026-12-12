@@ -64,7 +64,7 @@ fun HerreroRoot(store: AppStore) {
         }
         val entry by nav.currentBackStackEntryAsState()
         val current = entry?.destination?.route.orEmpty()
-        val showBar = !current.startsWith("editor")
+        val showBar = !current.startsWith("editor") && !current.startsWith("visor") && !current.startsWith("ar/")
         Scaffold(
             bottomBar = {
                 if (showBar) {
@@ -117,6 +117,8 @@ fun HerreroRoot(store: AppStore) {
                         it.arguments?.getString("id").orEmpty(),
                         onBack = { nav.popBackStack() },
                         onPrices = { nav.navigate("materiales") { launchSingleTop = true } },
+                        onRealistic = { id -> nav.navigate("visor/$id") },
+                        onAr = { id -> nav.navigate("ar/$id") },
                     )
                 }
                 composable("materiales") { MaterialsScreen(store) }
@@ -128,6 +130,13 @@ fun HerreroRoot(store: AppStore) {
                 }
                 composable("ajuste") { AssistantScreen { nav.popBackStack() } }
                 composable("ajustes") { SettingsScreen(store) { nav.popBackStack() } }
+                composable("visor/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
+                    val id = it.arguments?.getString("id").orEmpty()
+                    RealisticViewerScreen(store, id, onBack = { nav.popBackStack() }, onAr = { nav.navigate("ar/$id") })
+                }
+                composable("ar/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
+                    ArRoomScreen(store, it.arguments?.getString("id").orEmpty()) { nav.popBackStack() }
+                }
             }
         }
     }

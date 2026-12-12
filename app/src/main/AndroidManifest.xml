@@ -7,6 +7,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- "Ver en mi cuarto": cámara para realidad aumentada (opcional, la app funciona sin ella) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
 
     <application
         android:allowBackup="true"
@@ -24,6 +28,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- ARCore opcional: si el teléfono no es compatible, se oculta "Ver en mi cuarto" -->
+        <meta-data
+            android:name="com.google.ar.core"
+            android:value="optional" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

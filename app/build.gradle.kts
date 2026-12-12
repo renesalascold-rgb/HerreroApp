@@ -16,6 +16,8 @@ android {
         val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionCode = run
         versionName = "1.0.$run"
+        // Solo celulares ARM (todos los Android modernos): el motor 3D pesa menos así
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Llave fija para que cada versión se instale encima de la anterior.
@@ -68,6 +70,11 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
+
+    // Visor 3D realista (Filament) y realidad aumentada (ARCore). 2.2.1 es la última versión
+    // compatible con Kotlin 2.0 / AGP 8.5 / compileSdk 34 que usa este proyecto.
+    implementation("io.github.sceneview:sceneview:2.2.1")
+    implementation("io.github.sceneview:arsceneview:2.2.1")
 
     testImplementation("junit:junit:4.13.2")
 }

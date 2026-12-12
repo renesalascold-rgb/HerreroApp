@@ -201,7 +201,7 @@ fun InteractivePlan(
 }
 
 @Composable
-fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices: () -> Unit) {
+fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices: () -> Unit, onRealistic: (String) -> Unit = {}, onAr: (String) -> Unit = {}) {
     val initial = remember(designId) { store.design(designId) }
     if (initial == null) {
         Column(Modifier.padding(24.dp)) {
@@ -281,7 +281,7 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
             }
         }
         when (tab) {
-            0 -> PlanTab(store, design, { d, record -> update(d, record) }, { d -> design = d })
+            0 -> PlanTab(store, design, { d, record -> update(d, record) }, { d -> design = d }, onRealistic = { onRealistic(design.id) }, onAr = { onAr(design.id) })
             1 -> TubesTab(store, design, onPrices)
             2 -> CutsTab(
                 store, design, onPrices,
@@ -311,7 +311,7 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
 }
 
 @Composable
-private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -> Unit, preview: (Design) -> Unit) {
+private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -> Unit, preview: (Design) -> Unit, onRealistic: () -> Unit = {}, onAr: () -> Unit = {}) {
     var view by remember { mutableStateOf(PlanView.ISO) }
     var resetKey by remember { mutableIntStateOf(0) }
     var selectedId by remember { mutableStateOf<String?>(null) }
@@ -322,6 +322,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
     var showWelds by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     var showAddHw by remember { mutableStateOf(false) }
+    val arInfo = rememberArAvailability()
     var measuresOpen by remember { mutableStateOf(true) }
     var ghost by remember { mutableStateOf<Member?>(null) }
     var activeSnap by remember { mutableIntStateOf(-1) }
@@ -449,6 +450,17 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                         onPlace = { commitGhost() },
                         onCancel = { ghost = null; activeSnap = -1 },
                     )
+                }
+            }
+            if (!placing) item(key = "real3d") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.Button(onClick = onRealistic, modifier = Modifier.weight(1f)) { Text("Vista realista") }
+                    if (arInfo.supported) {
+                        androidx.compose.material3.Button(onClick = onAr, modifier = Modifier.weight(1f)) { Text("Ver en mi cuarto") }
+                    }
+                }
+                if (arInfo.checked && !arInfo.supported) {
+                    Text(arInfo.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (!placing) item(key = "actions") {
