@@ -11,7 +11,7 @@ object Snapping {
     private fun r(v: Double) = Math.round(v * 10.0) / 10.0
 
     fun boxes(design: Design, profileOf: (String) -> Profile): List<Box> =
-        design.members.map { it.box(profileOf(it.profileId)) } + design.panels.map { it.box }
+        design.members.map { it.box(profileOf(it.profileId)) } + design.panels.map { it.box } + design.hardware.map { it.box }
 
     /** Puntos imán sin repetir. Si no hay piezas, solo el origen. */
     fun points(design: Design, profileOf: (String) -> Profile): List<Vec3> {

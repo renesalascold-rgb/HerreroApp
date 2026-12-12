@@ -7,6 +7,8 @@ import com.rene.herrero.model.Axis
 import com.rene.herrero.model.DEFAULT_KERF
 import com.rene.herrero.model.DEFAULT_STOCK
 import com.rene.herrero.model.Design
+import com.rene.herrero.model.Hardware
+import com.rene.herrero.model.HardwareType
 import com.rene.herrero.model.Member
 import com.rene.herrero.model.Panel
 import com.rene.herrero.model.Profile
@@ -100,6 +102,15 @@ class AppStore private constructor(context: Context) {
                     })
                 }
             })
+            put("hardware", JSONArray().apply {
+                d.hardware.forEach { h ->
+                    put(JSONObject().apply {
+                        put("id", h.id); put("name", h.name); put("type", h.type.name)
+                        put("x", h.x); put("y", h.y); put("z", h.z)
+                        put("sx", h.sx); put("sy", h.sy); put("sz", h.sz)
+                    })
+                }
+            })
             put("panels", JSONArray().apply {
                 d.panels.forEach { p ->
                     put(JSONObject().apply {
@@ -143,7 +154,20 @@ class AppStore private constructor(context: Context) {
                     )
                 }
             }
+            val hardware = mutableListOf<Hardware>()
+            o.optJSONArray("hardware")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val h = a.getJSONObject(i)
+                    val type = runCatching { HardwareType.valueOf(h.getString("type")) }.getOrNull() ?: continue
+                    hardware += Hardware(
+                        id = h.getString("id"), name = h.optString("name", type.label), type = type,
+                        x = h.optDouble("x", 0.0), y = h.optDouble("y", 0.0), z = h.optDouble("z", 0.0),
+                        sx = h.optDouble("sx", 40.0), sy = h.optDouble("sy", 40.0), sz = h.optDouble("sz", 40.0),
+                    )
+                }
+            }
             return Design(
+                hardware = hardware,
                 id = o.getString("id"),
                 name = o.optString("name", "Proyecto"),
                 members = members,

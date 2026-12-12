@@ -14,9 +14,11 @@ data class Param(
     val toggle: Boolean = false,
     val integer: Boolean = false,
     val help: String = "",
+    /** Mueve una parte del mecanismo (apertura, altura, abierto/cerrado); se puede animar. */
+    val motion: Boolean = false,
 )
 
-class Generated(val members: List<Member>, val panels: List<Panel>)
+class Generated(val members: List<Member>, val panels: List<Panel>, val hardware: List<Hardware> = emptyList())
 
 class FurnitureTemplate(
     val id: String,
@@ -37,7 +39,7 @@ class FurnitureTemplate(
         }
         val b = Builder(clean, profile)
         generator(b)
-        return Generated(b.members.toList(), b.panels.toList())
+        return Generated(b.members.toList(), b.panels.toList(), b.hardware.toList())
     }
 }
 
@@ -45,6 +47,7 @@ class FurnitureTemplate(
 class Builder(private val values: Map<String, Double>, val profile: Profile) {
     val members = mutableListOf<Member>()
     val panels = mutableListOf<Panel>()
+    val hardware = mutableListOf<Hardware>()
     private var n = 0
 
     /** Medida del perfil (lado). */
@@ -57,6 +60,18 @@ class Builder(private val values: Map<String, Double>, val profile: Profile) {
         if (length <= 0.5) return
         n++
         members += Member("m$n", name, profile.id, axis, x, y, z, length, false, cutA, cutB)
+    }
+
+    /** Barra con un perfil distinto al principal (por ejemplo el tubo interior de una pata telescópica). */
+    fun barP(p: Profile, name: String, axis: Axis, x: Double, y: Double, z: Double, length: Double) {
+        if (length <= 0.5) return
+        n++
+        members += Member("m$n", name, p.id, axis, x, y, z, length)
+    }
+
+    fun hw(type: HardwareType, name: String, x: Double, y: Double, z: Double, sx: Double, sy: Double, sz: Double) {
+        n++
+        hardware += Hardware("h$n", name, type, x, y, z, sx, sy, sz)
     }
 
     fun panel(name: String, material: String, x: Double, y: Double, z: Double, sx: Double, sy: Double, sz: Double) {
@@ -335,7 +350,7 @@ object Templates {
             val t = b.v("tabla")
             if (t > 0) b.panel("Tabla", "Madera", 0.0, 0.0, s, l, w, t)
         },
-    ) + MoreTemplates.list
+    ) + MoreTemplates.list + MechTemplates.list
 
     fun byId(id: String?): FurnitureTemplate? = all.firstOrNull { it.id == id }
 }

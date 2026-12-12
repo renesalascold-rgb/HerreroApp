@@ -275,6 +275,45 @@ object GuideContent {
             ),
         ),
         GuideSection(
+            "mecanismos", "⚙️", "Mecanismos y herrajes",
+            "Bisagras, correderas, rodajas, pistones y patas telescópicas.",
+            listOf(
+                Block.Para("Un mueble con mecanismo combina estructura soldada con herrajes que se compran hechos. La clave es dejar las holguras correctas y soldar las bases de los herrajes antes de pintar."),
+                Block.Table(
+                    listOf("Herraje", "Para qué", "Consejo"),
+                    listOf(
+                        listOf("Bisagra de libro o de barril", "Puertas y tapas de lámina", "Puntea primero, prueba que abra y luego suelda; no la calientes de más o se traba"),
+                        listOf("Bisagra de cazoleta", "Puertas de MDF o madera", "Se atornilla; necesita broca de 35 mm en la puerta"),
+                        listOf("Corredera telescópica", "Cajones", "Por par; holgura de 12.7 mm (1/2\") por lado"),
+                        listOf("Rodaja", "Carritos y muebles móviles", "Placa soldada en la pata; al menos dos con freno"),
+                        listOf("Pistón de gas", "Tapas, canapés, camas abatibles", "Se elige por fuerza en newtons según el peso"),
+                        listOf("Ménsula abatible", "Mesas y repisas de pared", "Atorníllala a la estructura, no solo a la madera"),
+                        listOf("Riel y ruedas", "Puertas corredizas y portones", "Riel nivelado y topes en los extremos"),
+                        listOf("Base giratoria", "Bancos y charolas que giran", "Rodamiento de bolas \"lazy susan\""),
+                    )
+                ),
+                Block.Heading("Patas telescópicas (altura ajustable)"),
+                Block.Steps(
+                    listOf(
+                        "Usa un tubo interior que entre holgado: por ejemplo PTR 1½\" dentro de PTR 2\" cal 14.",
+                        "Que el tubo interior quede metido al menos 1.5 veces su ancho aun en la altura máxima.",
+                        "Barrena el tubo interior cada 5 cm para un pasador, o suelda una tuerca en el exterior para una perilla.",
+                        "Pule las rebabas por dentro del tubo exterior para que deslice suave.",
+                    )
+                ),
+                Block.Heading("Partes que giran (pernos)"),
+                Block.Bullets(
+                    listOf(
+                        "Usa tornillo con tuerca de seguridad (con nylon) o perno con chaveta: no se afloja con el uso.",
+                        "Pon una rondana entre las dos piezas de acero para que giren sin rozarse.",
+                        "Deja 1–2 mm de juego: si queda apretado, la pintura lo traba.",
+                    )
+                ),
+                Block.Warning("Camas abatibles, canapés y portones mueven mucho peso. Revisa que los pistones, bisagras y anclas a la pared sean de la carga correcta; si tienes dudas, consulta a alguien con experiencia antes de usarlos."),
+                Block.Tip("En la app, los muebles con mecanismo traen un botón «Probar mecanismo» y la pestaña Cortes te da la lista de herrajes para comprar."),
+            ),
+        ),
+        GuideSection(
             "herramientas", "🧰", "Herramientas básicas",
             "Lo mínimo para empezar y lo que conviene comprar después.",
             listOf(

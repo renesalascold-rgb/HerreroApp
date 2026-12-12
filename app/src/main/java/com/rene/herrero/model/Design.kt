@@ -92,6 +92,38 @@ data class Panel(
     val box: Box get() = Box(x, y, z, x + sx, y + sy, z + sz)
 }
 
+/** Herrajes: piezas que se compran hechas (bisagras, rodajas, correderas…). */
+enum class HardwareType(val label: String, val color: Long, val defaultSize: Triple<Double, Double, Double>, val tip: String) {
+    BISAGRA("Bisagra", 0xFFD4A64A, Triple(16.0, 22.0, 60.0), "Para soldar (tipo libro o de barril) o de atornillar si es puerta de madera."),
+    RODAJA("Rodaja giratoria", 0xFF303030, Triple(60.0, 60.0, 100.0), "Rodaja de 3\" con placa; suelda una placa en la pata o usa espiga."),
+    RODAJA_FRENO("Rodaja con freno", 0xFFC62828, Triple(60.0, 60.0, 100.0), "Pon freno en al menos dos rodajas (en diagonal o al frente)."),
+    CORREDERA("Corredera telescópica", 0xFF90A4AE, Triple(13.0, 450.0, 45.0), "Se venden en pares; mide el fondo del cajón. Extensión total = el cajón sale completo."),
+    RIEL("Riel corredizo", 0xFF78909C, Triple(1000.0, 40.0, 50.0), "Riel de puerta corrediza o de granero con sus topes."),
+    RUEDA_RIEL("Rueda para riel", 0xFF37474F, Triple(80.0, 40.0, 90.0), "Carro o rueda que corre dentro del riel; revisa la carga que soporta."),
+    PERNO("Perno / pivote", 0xFFB0BEC5, Triple(30.0, 30.0, 30.0), "Tornillo con tuerca de seguridad o perno con chaveta: deja girar sin aflojarse."),
+    PISTON("Pistón de gas", 0xFF455A64, Triple(25.0, 25.0, 300.0), "Elige la fuerza (N) según el peso de la tapa o la base que levanta."),
+    MENSULA("Ménsula abatible", 0xFF607D8B, Triple(25.0, 300.0, 300.0), "Ménsula plegable con seguro; cada par aguanta ~50–100 kg según el modelo."),
+    JALADERA("Jaladera", 0xFFBDBDBD, Triple(128.0, 25.0, 20.0), "Jaladera de barra; también puedes hacerla con solera doblada."),
+    PASADOR("Pasador / seguro", 0xFFFFB300, Triple(40.0, 20.0, 20.0), "Pasador de resorte o pasador con cadena para fijar la posición."),
+    GIRATORIO("Base giratoria", 0xFF8D6E63, Triple(300.0, 300.0, 12.0), "Rodamiento \"lazy susan\" de bolas; elige el diámetro y la carga."),
+    NIVELADOR("Nivelador", 0xFF616161, Triple(40.0, 40.0, 30.0), "Regatón nivelador con rosca; suelda una tuerca en la pata."),
+    PERILLA("Perilla de ajuste", 0xFFFF7043, Triple(40.0, 35.0, 40.0), "Perilla con tornillo: suelda una tuerca al tubo exterior y barrena el interior."),
+}
+
+data class Hardware(
+    val id: String,
+    val name: String,
+    val type: HardwareType,
+    val x: Double,
+    val y: Double,
+    val z: Double,
+    val sx: Double,
+    val sy: Double,
+    val sz: Double,
+) {
+    val box: Box get() = Box(x, y, z, x + sx, y + sy, z + sz)
+}
+
 data class Design(
     val id: String,
     val name: String,
@@ -102,6 +134,7 @@ data class Design(
     val params: Map<String, Double> = emptyMap(),
     val notes: String = "",
     val updatedAt: Long = 0L,
+    val hardware: List<Hardware> = emptyList(),
 ) {
     fun bounds(profileOf: (String) -> Profile): Box? {
         var b: Box? = null
@@ -110,6 +143,7 @@ data class Design(
             b = b?.union(mb) ?: mb
         }
         for (p in panels) b = b?.union(p.box) ?: p.box
+        for (h in hardware) b = b?.union(h.box) ?: h.box
         return b
     }
 }

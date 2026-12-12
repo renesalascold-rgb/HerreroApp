@@ -488,3 +488,34 @@ if __name__ == "__main__":
               ill_acabado, ill_herramientas, ill_glosario, ill_ajuste]:
         f()
     print("ok")
+
+
+def ill_mecanismos():
+    s, ctx, w, h = card_base(glow=(0.5, 0.5))
+    # rodaja
+    cx, cy = 190, 250
+    ctx.rectangle(cx - 55, cy - 120, 110, 16); ctx.set_source_rgb(*hexrgb("#b0b5ba")); ctx.fill()
+    ctx.move_to(cx - 40, cy - 104); ctx.line_to(cx - 30, cy - 10); ctx.line_to(cx + 30, cy - 10); ctx.line_to(cx + 40, cy - 104); ctx.close_path()
+    ctx.set_source_rgb(*hexrgb("#8a9096")); ctx.fill()
+    ctx.arc(cx, cy, 62, 0, 2 * math.pi); ctx.set_source_rgb(*hexrgb("#1e1e1e")); ctx.fill()
+    ctx.arc(cx, cy, 30, 0, 2 * math.pi); ctx.set_source_rgb(*hexrgb("#c62828")); ctx.fill()
+    ctx.arc(cx, cy, 9, 0, 2 * math.pi); ctx.set_source_rgb(*hexrgb("#ddd")); ctx.fill()
+    # corredera telescópica
+    for i, (yy, ww, col) in enumerate([(120, 360, "#7d868f"), (138, 300, "#a3abb3"), (156, 240, "#c9ced3")]):
+        ctx.rectangle(330 + i * 40, yy, ww, 22); ctx.set_source_rgb(*hexrgb(col)); ctx.fill()
+        ctx.set_source_rgba(0, 0, 0, 0.4); ctx.set_line_width(2); ctx.rectangle(330 + i * 40, yy, ww, 22); ctx.stroke()
+    for k in range(6):
+        ctx.arc(360 + k * 55, 131, 4, 0, 2 * math.pi); ctx.set_source_rgb(0.15, 0.15, 0.15); ctx.fill()
+    # bisagra
+    bx, by = 420, 250
+    ctx.rectangle(bx, by, 70, 110); ctx.set_source_rgb(*hexrgb("#d4a64a")); ctx.fill()
+    ctx.rectangle(bx + 82, by, 70, 110); ctx.set_source_rgb(*hexrgb("#c19235")); ctx.fill()
+    ctx.rectangle(bx + 70, by - 6, 12, 122); ctx.set_source_rgb(*hexrgb("#8c6a22")); ctx.fill()
+    for (hx, hy) in [(bx + 35, by + 30), (bx + 35, by + 80), (bx + 117, by + 30), (bx + 117, by + 80)]:
+        ctx.arc(hx, hy, 7, 0, 2 * math.pi); ctx.set_source_rgb(0.2, 0.15, 0.05); ctx.fill()
+    spark(ctx, bx + 76, by + 110, 30, seed=31, n=20)
+    save(s, "guia_mecanismos")
+
+
+if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[2] == "mec":
+    ill_mecanismos()

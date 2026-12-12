@@ -267,7 +267,7 @@ fun TemplatesScreen(store: AppStore, onPick: (String) -> Unit) {
     val previews = remember {
         Templates.all.map { t ->
             val g = t.generate(t.defaults(), store.profile(t.defaultProfileId))
-            val d = Design("preview_${t.id}", t.name, g.members, g.panels)
+            val d = Design("preview_${t.id}", t.name, g.members, g.panels, hardware = g.hardware)
             Triple(t, d, d.bounds { store.profile(it) })
         }
     }
@@ -328,7 +328,7 @@ fun TemplateConfigScreen(store: AppStore, templateId: String, onBack: () -> Unit
     var name by remember { mutableStateOf(t.name) }
     val profile = store.profile(profileId)
     val g = t.generate(values.toMap(), profile)
-    val preview = Design("preview", name, g.members, g.panels)
+    val preview = Design("preview", name, g.members, g.panels, hardware = g.hardware)
     val profileOf = { id: String -> store.profile(id) }
 
     Column(Modifier.fillMaxSize()) {
@@ -388,6 +388,7 @@ fun TemplateConfigScreen(store: AppStore, templateId: String, onBack: () -> Unit
                         name = name.ifBlank { t.name },
                         members = g.members,
                         panels = g.panels,
+                        hardware = g.hardware,
                         templateId = t.id,
                         templateProfileId = profileId,
                         params = values.toMap(),

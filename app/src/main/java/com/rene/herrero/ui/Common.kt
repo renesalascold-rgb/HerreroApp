@@ -96,6 +96,7 @@ fun guideImage(id: String): Int = when (id) {
     "minimalista" -> R.drawable.ill_guia_minimalista
     "acabado" -> R.drawable.ill_guia_acabado
     "herramientas" -> R.drawable.ill_guia_herramientas
+    "mecanismos" -> R.drawable.ill_guia_mecanismos
     "glosario" -> R.drawable.ill_guia_glosario
     else -> R.drawable.ill_guia_ajuste
 }

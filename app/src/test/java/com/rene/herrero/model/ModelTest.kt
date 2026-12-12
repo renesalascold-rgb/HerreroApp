@@ -102,8 +102,26 @@ class TemplatesTest {
     private fun profile(id: String) = ProfileCatalog.base.first { it.id == id }
 
     /** Valores por defecto y también con todas las opciones encendidas. */
-    private fun variants(t: FurnitureTemplate): List<Map<String, Double>> =
-        listOf(t.defaults(), t.defaults() + t.params.filter { it.toggle }.associate { it.key to 1.0 })
+    private fun variants(t: FurnitureTemplate): List<Map<String, Double>> = listOf(
+        t.defaults(),
+        t.defaults() + t.params.filter { it.toggle }.associate { it.key to 1.0 },
+        t.defaults() + t.params.filter { it.toggle }.associate { it.key to 0.0 },
+        t.defaults() + t.params.filter { it.motion }.associate { it.key to it.max },
+        t.defaults() + t.params.filter { it.motion }.associate { it.key to (it.min + it.max) / 2 },
+    )
+
+    /** Tubo dentro de otro en el mismo eje (pata telescópica): se vale que se enciman. */
+    private fun nested(a: Member, pa: Profile, b: Member, pb: Profile): Boolean =
+        a.axis == b.axis && a.profileId != b.profileId &&
+            run {
+                val ba = a.box(pa); val bb = b.box(pb)
+                fun inside(o: Box, i: Box) = when (a.axis) {
+                    Axis.Z -> i.x0 >= o.x0 && i.x1 <= o.x1 && i.y0 >= o.y0 && i.y1 <= o.y1
+                    Axis.X -> i.y0 >= o.y0 && i.y1 <= o.y1 && i.z0 >= o.z0 && i.z1 <= o.z1
+                    Axis.Y -> i.x0 >= o.x0 && i.x1 <= o.x1 && i.z0 >= o.z0 && i.z1 <= o.z1
+                }
+                inside(ba, bb) || inside(bb, ba)
+            }
 
     @Test
     fun everyTemplateBuildsSomething() {
@@ -120,16 +138,18 @@ class TemplatesTest {
     fun barsDoNotGoThroughEachOther() {
         for (t in Templates.all) {
             for (vals in variants(t)) {
-            val p = profile(t.defaultProfileId)
-            val g = t.generate(vals, p)
+            val p0 = profile(t.defaultProfileId)
+            val g = t.generate(vals, p0)
             val ms = g.members.filter { it.cutA == 90 && it.cutB == 90 }
             for (i in ms.indices) for (j in i + 1 until ms.size) {
-                val a = ms[i].box(p); val b = ms[j].box(p)
+                val pi = profile(ms[i].profileId); val pj = profile(ms[j].profileId)
+                if (nested(ms[i], pi, ms[j], pj)) continue
+                val a = ms[i].box(pi); val b = ms[j].box(pj)
                 val ox = minOf(a.x1, b.x1) - maxOf(a.x0, b.x0)
                 val oy = minOf(a.y1, b.y1) - maxOf(a.y0, b.y0)
                 val oz = minOf(a.z1, b.z1) - maxOf(a.z0, b.z0)
                 assertTrue(
-                    "${t.id}: '${ms[i].name}' atraviesa '${ms[j].name}'",
+                    "${t.id}: '${ms[i].name}' atraviesa '${ms[j].name}' (${vals})",
                     !(ox > 1.0 && oy > 1.0 && oz > 1.0),
                 )
             }
@@ -141,17 +161,38 @@ class TemplatesTest {
     fun everyBarTouchesAnother() {
         for (t in Templates.all) {
             for (vals in variants(t)) {
-            val p = profile(t.defaultProfileId)
-            val g = t.generate(vals, p)
+            val p0 = profile(t.defaultProfileId)
+            val g = t.generate(vals, p0)
             for (m in g.members) {
-                val box = m.box(p)
+                val box = m.box(profile(m.profileId))
                 assertTrue(
-                    "${t.id}: '${m.name}' queda suelta",
-                    g.members.any { it !== m && it.box(p).facesTouch(box) },
+                    "${t.id}: '${m.name}' queda suelta (${vals})",
+                    g.members.any { it !== m && it.box(profile(it.profileId)).facesTouch(box) },
                 )
             }
             }
         }
+    }
+
+    @Test
+    fun mechanismDoesNotChangeCutList() {
+        for (t in Templates.all.filter { tt -> tt.params.any { it.motion } }) {
+            val p0 = profile(t.defaultProfileId)
+            val states = t.params.filter { it.motion }.let { ms ->
+                listOf(ms.associate { it.key to it.min }, ms.associate { it.key to it.max })
+            }
+            val cuts = states.map { st ->
+                t.generate(t.defaults() + st, p0).members.map { Math.round(it.length) to it.profileId }.sortedBy { it.toString() }
+            }
+            assertEquals("${t.id}: cambian los cortes al mover el mecanismo", cuts[0], cuts[1])
+        }
+    }
+
+    @Test
+    fun atLeastFiftyMechanismDesigns() {
+        assertTrue(MechTemplates.list.size >= 50)
+        val ids = Templates.all.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
     }
 
     @Test

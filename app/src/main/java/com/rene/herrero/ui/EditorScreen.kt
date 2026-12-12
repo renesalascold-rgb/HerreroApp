@@ -64,6 +64,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,6 +92,8 @@ import com.rene.herrero.model.Box as Box3
 import com.rene.herrero.model.CutListCalculator
 import com.rene.herrero.model.Design
 import com.rene.herrero.model.FurnitureTemplate
+import com.rene.herrero.model.Hardware
+import com.rene.herrero.model.HardwareType
 import com.rene.herrero.model.Member
 import com.rene.herrero.model.Panel
 import com.rene.herrero.model.Profile
@@ -272,7 +276,7 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
             }
         }
         when (tab) {
-            0 -> PlanTab(store, design) { d, record -> update(d, record) }
+            0 -> PlanTab(store, design, { d, record -> update(d, record) }, { d -> design = d })
             1 -> TubesTab(store, design, onPrices)
             2 -> CutsTab(store, design, onPrices)
             else -> NotesTab(design) { update(design.copy(notes = it)) }
@@ -297,13 +301,14 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
 }
 
 @Composable
-private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -> Unit) {
+private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -> Unit, preview: (Design) -> Unit) {
     var view by remember { mutableStateOf(PlanView.ISO) }
     var resetKey by remember { mutableIntStateOf(0) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var big by remember { mutableStateOf(false) }
     var colored by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
+    var showAddHw by remember { mutableStateOf(false) }
     var measuresOpen by remember { mutableStateOf(true) }
     var ghost by remember { mutableStateOf<Member?>(null) }
     var activeSnap by remember { mutableIntStateOf(-1) }
@@ -351,6 +356,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
 
     val selMember = design.members.firstOrNull { it.id == selectedId }
     val selPanel = design.panels.firstOrNull { it.id == selectedId }
+    val selHw = design.hardware.firstOrNull { it.id == selectedId }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -430,6 +436,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                         edit(design.copy(panels = design.panels + p))
                         selectedId = p.id
                     }, modifier = Modifier.weight(1f)) { Text("+ Tablero") }
+                    FilledTonalButton(onClick = { showAddHw = true }, modifier = Modifier.weight(1f)) { Text("+ Herraje") }
                 }
             }
             if (selMember != null) {
@@ -484,6 +491,20 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                     )
                 }
             }
+            if (selHw != null) {
+                item(key = "edit_" + selHw.id) {
+                    HardwareEditor(
+                        h = selHw,
+                        onChange = { nh -> edit(design.copy(hardware = design.hardware.map { if (it.id == nh.id) nh else it })) },
+                        onDuplicate = {
+                            val copy = selHw.copy(id = newId("h"), name = selHw.name + " (copia)", x = selHw.x + selHw.sx + 50)
+                            edit(design.copy(hardware = design.hardware + copy)); selectedId = copy.id
+                        },
+                        onDelete = { edit(design.copy(hardware = design.hardware.filterNot { it.id == selHw.id })); selectedId = null },
+                        onClose = { selectedId = null },
+                    )
+                }
+            }
             if (template != null) {
                 item(key = "measures") {
                     MeasuresCard(
@@ -492,10 +513,11 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                         store = store,
                         open = measuresOpen,
                         onToggle = { measuresOpen = !measuresOpen },
+                        onPreview = preview,
                         onApply = { d ->
                             update(d, true)
                             val sel = selectedId
-                            if (sel != null && d.members.none { it.id == sel } && d.panels.none { it.id == sel }) selectedId = null
+                            if (sel != null && d.members.none { it.id == sel } && d.panels.none { it.id == sel } && d.hardware.none { it.id == sel }) selectedId = null
                         },
                     )
                 }
@@ -543,6 +565,43 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                     )
                 }
             }
+            if (design.hardware.isNotEmpty()) {
+                item(key = "hw_title") {
+                    Text(
+                        "Herrajes (${design.hardware.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                items(design.hardware, key = { it.id }) { h ->
+                    PieceRow(
+                        letter = "⚙",
+                        color = h.type.color.toInt(),
+                        title = h.name,
+                        subtitle = h.type.label,
+                        value = "",
+                        selected = h.id == selectedId,
+                        onClick = { selectedId = if (selectedId == h.id) null else h.id },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAddHw) {
+        AddHardwareDialog(onDismiss = { showAddHw = false }) { type ->
+            val (sx, sy, sz) = type.defaultSize
+            val b = when {
+                selMember != null -> selMember.box(store.profile(selMember.profileId))
+                selPanel != null -> selPanel.box
+                else -> null
+            }
+            val h = Hardware(newId("h"), type.label, type, b?.x0 ?: 0.0, b?.y0 ?: 0.0, b?.z1 ?: 0.0, sx, sy, sz)
+            edit(design.copy(hardware = design.hardware + h))
+            selectedId = h.id
+            showAddHw = false
         }
     }
 
@@ -613,6 +672,7 @@ private fun MeasuresCard(
     store: AppStore,
     open: Boolean,
     onToggle: () -> Unit,
+    onPreview: (Design) -> Unit,
     onApply: (Design) -> Unit,
 ) {
     val values = template.defaults() + design.params
@@ -620,11 +680,29 @@ private fun MeasuresCard(
     val profile = store.profile(pid)
     val handEdited = remember(design) {
         val g = template.generate(values, profile)
-        g.members != design.members || g.panels != design.panels
+        g.members != design.members || g.panels != design.panels || g.hardware != design.hardware
     }
     fun apply(newValues: Map<String, Double>, newPid: String) {
         val g = template.generate(newValues, store.profile(newPid))
-        onApply(design.copy(members = g.members, panels = g.panels, params = newValues, templateProfileId = newPid))
+        onApply(design.copy(members = g.members, panels = g.panels, hardware = g.hardware, params = newValues, templateProfileId = newPid))
+    }
+    val moving = template.params.filter { it.motion }
+    var playing by remember { mutableStateOf(false) }
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        val base = design
+        fun frame(k: Double) {
+            val vals = values + moving.associate { p -> p.key to if (p.toggle) (if (k >= 0.5) 1.0 else 0.0) else p.min + (p.max - p.min) * k }
+            val g = template.generate(vals, profile)
+            onPreview(base.copy(members = g.members, panels = g.panels, hardware = g.hardware, params = vals))
+        }
+        val steps = 30
+        for (i in 0..steps) { frame(i / steps.toDouble()); delay(40) }
+        delay(600)
+        for (i in steps downTo 0) { frame(i / steps.toDouble()); delay(40) }
+        delay(300)
+        onPreview(base)
+        playing = false
     }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -634,6 +712,14 @@ private fun MeasuresCard(
                     Text("Se actualiza en vivo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null)
+            }
+            if (moving.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.Button(
+                    onClick = { playing = true },
+                    enabled = !playing,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (playing) "Moviendo…" else "▶ Probar mecanismo") }
             }
             if (open) {
                 if (handEdited) {
@@ -869,6 +955,79 @@ private fun PanelEditor(
             TextButton(onClick = onDelete) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
         }
     }
+}
+
+@Composable
+private fun HardwareEditor(
+    h: Hardware,
+    onChange: (Hardware) -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var step by remember { mutableStateOf(10.0) }
+    EditorCard(
+        "Editar herraje", onClose,
+        badge = {
+            Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Color(h.type.color.toInt())), contentAlignment = Alignment.Center) {
+                Text("⚙", color = Color.White)
+            }
+        },
+    ) {
+        OutlinedTextField(
+            value = h.name, onValueChange = { onChange(h.copy(name = it)) },
+            label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(6.dp))
+        Picker("Tipo", HardwareType.values().toList(), h.type, { it.label }, { onChange(h.copy(type = it)) }, Modifier.fillMaxWidth())
+        Text(h.type.tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NumberField("Largo X", h.sx, { if (it > 0) onChange(h.copy(sx = it)) }, Modifier.weight(1f))
+            NumberField("Fondo Y", h.sy, { if (it > 0) onChange(h.copy(sy = it)) }, Modifier.weight(1f))
+            NumberField("Alto Z", h.sz, { if (it > 0) onChange(h.copy(sz = it)) }, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        NudgePad(step, { step = it }) { dx, dy, dz -> onChange(h.copy(x = h.x + dx, y = h.y + dy, z = h.z + dz)) }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = onDuplicate) { Text("Duplicar") }
+            TextButton(onClick = onDelete) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun AddHardwareDialog(onDismiss: () -> Unit, onPick: (HardwareType) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Agregar herraje") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "Se pone sobre la pieza seleccionada; luego lo acomodas con las flechas.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                HardwareType.values().forEach { t ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable { onPick(t) }.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(Color(t.color.toInt())))
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(t.label, fontWeight = FontWeight.Medium)
+                            Text(t.tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+    )
 }
 
 /** Panel mientras se coloca una pieza fantasma. */

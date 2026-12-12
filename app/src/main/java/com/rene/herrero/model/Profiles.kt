@@ -128,6 +128,19 @@ object ProfileCatalog {
         Profile("rs_12", ProfileType.REDONDO_SOLIDO, "Redondo sólido 1/2\"", IN / 2, IN / 2, 0.0),
     )
 
+    /**
+     * El perfil más grande del catálogo que entra holgado dentro de [outer] (para patas telescópicas).
+     * Si no hay ninguno regresa null.
+     */
+    fun innerOf(outer: Profile): Profile? {
+        val round = outer.type == ProfileType.TUBO_REDONDO || outer.type == ProfileType.REDONDO_SOLIDO
+        val room = outer.sectionW - 2 * outer.t - 1.0
+        return base.filter { p ->
+            val pr = p.type == ProfileType.TUBO_REDONDO || p.type == ProfileType.REDONDO_SOLIDO
+            pr == round && p.squareLike && p.sectionW <= room
+        }.maxByOrNull { it.sectionW }
+    }
+
     /** Perfil de reserva cuando un diseño apunta a un perfil que ya no existe. */
     val fallback: Profile = base.first { it.id == "ptr_1_14" }
 }

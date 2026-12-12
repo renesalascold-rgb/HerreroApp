@@ -189,6 +189,20 @@ object PdfExporter {
                 }
                 y += 10f
             }
+            if (report.hardware.isNotEmpty()) {
+                ensure(40f)
+                c.drawText("Herrajes", M, y, h2)
+                y += 16f
+                for (hl in report.hardware) {
+                    ensure(14f)
+                    fillP.color = hl.type.color.toInt()
+                    c.drawRect(M, y - 8f, M + 10f, y + 2f, fillP)
+                    c.drawText(hl.label, M + 16f, y, body)
+                    c.drawText(hl.buyText, M + 260f, y, body)
+                    y += 13f
+                }
+                y += 10f
+            }
             if (design.notes.isNotBlank()) {
                 ensure(40f)
                 c.drawText("Notas", M, y, h2)

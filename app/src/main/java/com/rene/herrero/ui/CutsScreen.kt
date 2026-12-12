@@ -125,6 +125,26 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit) {
                 }
             }
         }
+        if (report.hardware.isNotEmpty()) {
+            item {
+                Card {
+                    Column(Modifier.padding(14.dp).fillMaxWidth()) {
+                        Text("Herrajes para comprar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(6.dp))
+                        report.hardware.forEach { hl ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                                Box(Modifier.padding(top = 3.dp, end = 10.dp).size(14.dp).clip(RoundedCornerShape(4.dp)).background(Color(hl.type.color.toInt())))
+                                Column(Modifier.weight(1f)) {
+                                    Text(hl.label, fontWeight = FontWeight.Medium)
+                                    Text(hl.type.tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(hl.buyText, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item {
             Text(
                 "La lista usa el largo de cada barra tal como está en el plano. Revisa que las uniones a tope o a 45° " +

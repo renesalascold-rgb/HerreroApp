@@ -59,9 +59,23 @@ data class PanelLine(val panel: Panel) {
     val areaM2: Double get() = dims[0] * dims[1] / 1_000_000.0
 }
 
+/** Herrajes iguales agrupados para comprar. */
+data class HardwareLine(val type: HardwareType, val size: Double, val qty: Int, val names: List<String>) {
+    val label: String
+        get() = when (type) {
+            HardwareType.CORREDERA -> "${type.label} de ${fmt(size)} mm"
+            HardwareType.RIEL -> "${type.label} de ${fmt(size)} mm"
+            HardwareType.PISTON -> "${type.label} de ${fmt(size)} mm"
+            else -> type.label
+        }
+    val buyText: String
+        get() = if (type == HardwareType.CORREDERA) "${qty / 2 + qty % 2} par${if (qty / 2 + qty % 2 == 1) "" else "es"}" else "$qty pza${if (qty == 1) "" else "s"}"
+}
+
 data class CutReport(
     val profiles: List<ProfileReport>,
     val panels: List<PanelLine>,
+    val hardware: List<HardwareLine> = emptyList(),
     val joints: Int,
     val weldLengthMm: Double,
     val cuts: Int,
@@ -175,6 +189,8 @@ object CutListCalculator {
         var weld = 0.0
         val boxes = design.members.map { it to it.box(profileOf(it.profileId)) }
         for (i in boxes.indices) for (j in i + 1 until boxes.size) {
+            // Un tubo dentro de otro (pata telescópica) se desliza: no se suelda
+            if (boxes[i].second.overlapsVolume(boxes[j].second)) continue
             if (boxes[i].second.facesTouch(boxes[j].second)) {
                 joints++
                 val p1 = profileOf(boxes[i].first.profileId).perimeter
@@ -183,9 +199,21 @@ object CutListCalculator {
             }
         }
 
+        val hw = design.hardware
+            .groupBy { h ->
+                val size = when (h.type) {
+                    HardwareType.CORREDERA, HardwareType.RIEL, HardwareType.PISTON -> maxOf(h.sx, h.sy, h.sz)
+                    else -> 0.0
+                }
+                h.type to roundMm(size)
+            }
+            .map { (k, l) -> HardwareLine(k.first, k.second, l.size, l.map { it.name }) }
+            .sortedBy { it.type.ordinal }
+
         return CutReport(
             profiles = reports,
             panels = design.panels.map { PanelLine(it) },
+            hardware = hw,
             joints = joints,
             weldLengthMm = weld,
             cuts = design.members.size * 2,

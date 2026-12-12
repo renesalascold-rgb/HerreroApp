@@ -95,7 +95,7 @@ class Overlay(
     val snapOut: MutableList<FloatArray>? = null,
 )
 
-private class Item(val id: String, val box: Box, val isPanel: Boolean, val axis: Axis?, val length: Double)
+private class Item(val id: String, val box: Box, val isPanel: Boolean, val axis: Axis?, val length: Double, val color: Int? = null)
 
 object PlanRenderer {
 
@@ -105,7 +105,19 @@ object PlanRenderer {
 
     private fun items(design: Design, profileOf: (String) -> Profile): List<Item> =
         design.members.map { Item(it.id, it.box(profileOf(it.profileId)), false, it.axis, it.length) } +
-            design.panels.map { Item(it.id, it.box, true, null, 0.0) }
+            design.panels.map { Item(it.id, it.box, true, null, 0.0, materialColor(it.material)) } +
+            design.hardware.map { Item(it.id, it.box, false, null, 0.0, it.type.color.toInt()) }
+
+    /** Color de tablero según el material (con transparencia para ver la estructura). */
+    fun materialColor(material: String): Int? = when (material) {
+        "Vidrio" -> 0x7090CAF9
+        "MDF" -> 0xB0D9C29A.toInt()
+        "Triplay" -> 0xB0C9A06A.toInt()
+        "Tela" -> 0xA08C99BF.toInt()
+        "Piedra" -> 0xC8D8D8D2.toInt()
+        "Placa de acero", "Lámina" -> 0xC88A939B.toInt()
+        else -> null
+    }
 
     /**
      * Dibuja el diseño en el rectángulo (left, top, width, height) y regresa las zonas tocables.
@@ -216,6 +228,7 @@ object PlanRenderer {
             }
             val base = when {
                 it.id == selectedId -> style.selected
+                it.color != null -> it.color
                 it.isPanel -> style.panel
                 else -> memberColors?.get(it.id) ?: style.member
             }
@@ -353,6 +366,7 @@ object PlanRenderer {
             val y0 = sv(r.v1); val y1 = sv(r.v0)
             fill.color = when {
                 it.id == selectedId -> style.selected
+                it.color != null -> it.color
                 it.isPanel -> style.panel
                 else -> memberColors?.get(it.id) ?: style.member
             }
