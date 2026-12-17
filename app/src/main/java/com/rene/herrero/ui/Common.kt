@@ -98,7 +98,7 @@ fun Panes(fraction: Float, modifier: Modifier = Modifier, picture: @Composable B
     BoxWithConstraints(modifier.fillMaxSize()) {
         if (maxWidth > 560.dp && maxWidth > maxHeight) {
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxHeight(), content = picture)
+                Box(Modifier.weight(if (fraction > 0.6f) 2.2f else 1f).fillMaxHeight(), content = picture)
                 Column(Modifier.weight(1f).fillMaxHeight(), content = content)
             }
         } else {

@@ -42,6 +42,8 @@ enum class ThemeMode(val label: String) {
 }
 
 private val Ink = Color(0xFF16191C)
+/** El gris exacto del fondo de las fotos ya comprimidas: así no se nota dónde acaba la foto. */
+private val Tile = Color(0xFFE3E8E9)
 
 /**
  * Colores del taller que Material no tiene.
@@ -71,7 +73,7 @@ class TallerColors(
 private val TallerClaro = TallerColors(
     dark = false,
     tape = Color(0xFFFFC629), tapeEdge = Color(0xFFDD9F00), onTape = Ink, tapeRed = Color(0xFFA3120B),
-    tile = Color(0xFFE3E7E8), onTile = Ink, canvas = Color(0xFFE3E7E8),
+    tile = Tile, onTile = Ink, canvas = Tile,
     spark = Color(0xFFB93A0A), ok = Color(0xFF256D45), okSoft = Color(0xFFDCEFE2),
     pick = Ink, onPick = Color.White,
 )
@@ -79,7 +81,7 @@ private val TallerClaro = TallerColors(
 private val TallerOscuro = TallerColors(
     dark = true,
     tape = Color(0xFFFFC629), tapeEdge = Color(0xFFDD9F00), onTape = Ink, tapeRed = Color(0xFFA3120B),
-    tile = Color(0xFFE3E7E8), onTile = Ink, canvas = Color(0xFF22282C),
+    tile = Tile, onTile = Ink, canvas = Color(0xFF22282C),
     spark = Color(0xFFFF8A4C), ok = Color(0xFF8FD3A6), okSoft = Color(0xFF1E3828),
     pick = Color(0xFFE6EAEC), onPick = Ink,
 )
