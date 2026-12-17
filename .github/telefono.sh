@@ -28,13 +28,21 @@ enciende() {
   done
   echo "El teléfono no encendió"; return 1
 }
+# Cambiar de usuario reinicia la conexión con el teléfono, y a veces tarda
+conecta() {
+  for _ in 1 2 3 4 5 6; do
+    if adb "$1" > /dev/null 2>&1; then sleep 4; timeout 60 adb wait-for-device && return 0; fi
+    sleep 3
+  done
+  echo "No se pudo: adb $1"; return 1
+}
 timeout 180 adb wait-for-device
 enciende
 # En español, para ver los mismos botones que ve la gente
-adb root > /dev/null; sleep 4; adb wait-for-device
+conecta root
 adb shell "setprop persist.sys.locale es-MX; setprop sys.boot_completed 0; stop; sleep 2; start"
 enciende
-adb unroot > /dev/null; sleep 4; adb wait-for-device
+conecta unroot
 enciende
 sleep 5
 echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r'), idioma $(adb shell getprop persist.sys.locale | tr -d '\r')"
@@ -45,6 +53,6 @@ python3 -m venv "$HOME/venv" && "$HOME/venv/bin/pip" install -q pillow
 R=0
 "$HOME/venv/bin/python" "$(dirname "$0")/telefono.py" "$API" "$APK" "$OUT" || R=$?
 # El PDF de verdad, para verlo
-adb root > /dev/null 2>&1 && sleep 4 && adb wait-for-device
+conecta root
 for F in $(adb shell 'ls /data/data/com.rene.herrero/cache/shared/*.pdf 2>/dev/null | tr " " "?"' | tr -d '\r'); do adb exec-out "cat $F" > "$OUT/plano.pdf"; done
 exit $R
