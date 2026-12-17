@@ -57,8 +57,7 @@ object NoFolders : BackupFolders {
  * mismo formato de «Guardar copia». Queda un archivo por día y se conservan los de los últimos siete días con cambios.
  *
  * Un archivo nunca se reescribe: se hace uno nuevo y luego se borra el anterior. Así siempre hay una copia completa,
- * aunque el teléfono se apague a la mitad, y al recuperar nunca se lee contenido viejo (Android puede tener en memoria
- * lo que decía antes un archivo que se reescribió).
+ * aunque se acabe el espacio o el teléfono se apague a la mitad.
  *
  * Al reinstalar, Android no deja leer esos archivos hasta que la persona señala la carpeta. Entonces [join] junta las
  * copias: de cada instalación usa la última, y de cada proyecto, la versión más nueva.

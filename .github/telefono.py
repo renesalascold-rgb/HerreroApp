@@ -247,11 +247,15 @@ tap(r"^Crear proyecto$")
 wait(r"^Plano$")
 back()
 wait(r"^Tus otros proyectos$")
-options = [i for i in screen() if i[0] == "Opciones del proyecto"]
-adb("shell", "input", "tap", *map(str, options[-1][1]))
+# El de más abajo es la mesa; el escritorio, recién hecho, está arriba en grande
+options = max((xy for t, xy, _ in screen() if t == "Opciones del proyecto"), key=lambda xy: xy[1])
+adb("shell", "input", "tap", *map(str, options))
 tap(r"^Eliminar$")
+wait(r"^¿Eliminar «Mesa de comedor»\?$")
+shot("eliminar")
 tap(r"^Eliminar$")
 time.sleep(1)
+check(find(r"^Mesa de comedor$") is None, "se eliminó la mesa")
 adb("shell", "input", "keyevent", "3")  # al inicio del teléfono: lo pendiente se copia en ese momento
 wait_copy(lambda v: names(v) == ["Escritorio"], "solo el escritorio", 10)
 adb("uninstall", APP)

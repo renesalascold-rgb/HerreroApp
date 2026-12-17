@@ -80,15 +80,17 @@ class PhoneFolders(context: Context) : BackupFolders {
         private const val JSON = "application/json"
         private const val STORAGE = "com.android.externalstorage.documents"
 
-        /** La carpeta de las copias que ya existe en el teléfono, vista desde la raíz; null si no hay. */
-        @Suppress("DEPRECATION") // sigue siendo la forma de saber si una carpeta existe sin pedir permisos
-        private fun previous(): String? = runCatching {
-            val root = Environment.getExternalStorageDirectory()
-            listOf("${Environment.DIRECTORY_DOCUMENTS}/$NAME", NAME).firstOrNull { File(root, it).isDirectory }
+        /** La primera de estas carpetas que existe en la memoria del teléfono; null si no hay ninguna. */
+        @Suppress("DEPRECATION") // sigue siendo la forma de saberlo sin pedir permisos
+        private fun firstThatExists(vararg paths: String): String? = runCatching {
+            paths.firstOrNull { File(Environment.getExternalStorageDirectory(), it).isDirectory }
         }.getOrNull()
 
-        /** Dónde abrir el selector de Android: en la carpeta de las copias si existe, o en Documentos. */
-        fun start(): Uri = DocumentsContract.buildDocumentUri(STORAGE, "primary:" + (previous() ?: Environment.DIRECTORY_DOCUMENTS))
+        /** La carpeta que dejó una instalación anterior. */
+        private fun previous(): String? = firstThatExists("${Environment.DIRECTORY_DOCUMENTS}/$NAME", NAME)
+
+        /** Dónde abrir el selector de Android: en la carpeta de las copias si existe, o en Documentos; si no, en la raíz. */
+        fun start(): Uri = DocumentsContract.buildDocumentUri(STORAGE, "primary:" + (previous() ?: firstThatExists(Environment.DIRECTORY_DOCUMENTS) ?: ""))
 
         /** "primary:Documents/HerreroApp" -> [Documents, HerreroApp] */
         private fun path(folder: Uri): List<String> = DocumentsContract.getDocumentId(folder).substringAfter(':').split('/').filter { it.isNotBlank() }
