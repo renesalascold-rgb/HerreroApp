@@ -18,7 +18,8 @@ android {
         versionCode = run
         versionName = "1.0.$run"
         // Solo celulares ARM (todos los Android modernos): el motor 3D pesa menos así
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // (-Pemulador agrega el de los teléfonos simulados, solo para las pruebas)
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + if (project.hasProperty("emulador")) listOf("x86_64") else emptyList() }
     }
 
     // Llave fija para que cada versión se instale encima de la anterior.

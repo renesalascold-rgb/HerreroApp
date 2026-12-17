@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,9 @@ fun ProjectsScreen(
         store.save(d); onOpen(d.id)
     }
     fun duplicate(d: Design) = store.save(d.copy(id = newId("d"), name = d.name + " (copia)"))
+    val backup = store.backup.state.value
+    val recover = rememberFolderPick(store, move = false)
+    val choose = rememberFolderPick(store, move = true)
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
@@ -79,23 +83,22 @@ fun ProjectsScreen(
                 }
             }
             store.update.value?.let { r ->
-                item(key = "update_banner") {
-                    Row(
-                        Modifier.padding(horizontal = Edge).padding(bottom = 12.dp).fillMaxWidth().clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClick = onSettings).padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(HIcons.Save, contentDescription = null, modifier = Modifier.size(22.dp))
-                        Text("Hay una versión nueva: ${r.versionName}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-                        Icon(HIcons.Next, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                }
+                item(key = "update_banner") { Notice(HIcons.Save, "Hay una versión nueva: ${r.versionName}", onSettings) }
             }
 
             val last = store.designs.firstOrNull()
             if (last == null) {
-                item(key = "welcome") { Welcome(onTemplates, onBlank = { newBlank() }) }
+                item(key = "welcome") {
+                    if (backup.leftBehind) ComeBack(recover, onIgnore = { store.backup.ignoreLeftBehind() })
+                    else Welcome(onTemplates, onBlank = { newBlank() }, recover)
+                }
             } else {
+                // Lo que falta para que nada se pierda si se borra la app
+                when {
+                    backup.leftBehind -> item(key = "left_behind") { Notice(HIcons.Folder, "Quedaron proyectos de antes en este teléfono. Recupéralos.", recover.open) }
+                    backup.place == null -> item(key = "no_folder") { Notice(HIcons.Folder, "Elige una carpeta para que tus proyectos no se borren con la app", choose.open) }
+                    backup.failed -> item(key = "copy_failed") { Notice(HIcons.Warning, "No se pudieron copiar tus proyectos a la carpeta", onSettings) }
+                }
                 item(key = "continue") {
                     ContinueCard(store, last, Modifier.padding(horizontal = Edge), onClick = { onOpen(last.id) }, onDuplicate = { duplicate(last) }, onDelete = { toDelete = last })
                 }
@@ -134,9 +137,41 @@ fun ProjectsScreen(
     }
 }
 
+/** Aviso de un renglón que lleva a resolverlo. */
+@Composable
+private fun Notice(icon: ImageVector, text: String, onClick: () -> Unit) {
+    Row(
+        Modifier.padding(horizontal = Edge).padding(bottom = 12.dp).fillMaxWidth().clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(role = Role.Button, onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+        Icon(HIcons.Next, contentDescription = null, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** La app ya había estado en este teléfono: sus copias siguen en la carpeta. */
+@Composable
+private fun ComeBack(recover: FolderPick, onIgnore: () -> Unit) {
+    Column {
+        Photo(R.drawable.portada, Modifier.fillMaxWidth().aspectRatio(4f / 3f), description = "Mesa de acero y madera recién hecha en un taller")
+        Column(Modifier.padding(horizontal = Edge)) {
+            Text("Tus proyectos siguen aquí", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(top = 20.dp))
+            Text(
+                "Se quedaron en la carpeta HerreroApp de este teléfono, con tus precios y tus perfiles. En la pantalla que sigue, toca $pickerButton.",
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 18.dp),
+            )
+            MainButton(if (recover.busy) "Recuperando…" else "Recuperar mis proyectos", recover.open, Modifier.fillMaxWidth(), icon = HIcons.Folder, enabled = !recover.busy)
+            Spacer(Modifier.height(10.dp))
+            SoftButton("Empezar de cero", onIgnore, Modifier.fillMaxWidth())
+        }
+    }
+}
+
 /** Primera vez: qué hace la app y por dónde empezar. */
 @Composable
-private fun Welcome(onTemplates: () -> Unit, onBlank: () -> Unit) {
+private fun Welcome(onTemplates: () -> Unit, onBlank: () -> Unit, recover: FolderPick) {
     Column {
         Photo(R.drawable.portada, Modifier.fillMaxWidth().aspectRatio(4f / 3f), description = "Mesa de acero y madera recién hecha en un taller")
         Column(Modifier.padding(horizontal = Edge)) {
@@ -148,6 +183,7 @@ private fun Welcome(onTemplates: () -> Unit, onBlank: () -> Unit) {
             MainButton("Ver el catálogo", onTemplates, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
             SoftButton("Empezar en blanco", onBlank, Modifier.fillMaxWidth())
+            LinkButton(if (recover.busy) "Recuperando…" else "Recuperar proyectos de antes", recover.open, Modifier.padding(top = 6.dp))
         }
     }
 }

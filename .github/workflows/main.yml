@@ -56,6 +56,19 @@ jobs:
           name: HerreroApp-apk
           path: HerreroApp.apk
 
+      # Para el teléfono simulado, que no es ARM
+      - name: Compilar APK para el simulador
+        if: github.event_name == 'workflow_dispatch'
+        run: ./gradlew assembleRelease -Pemulador --stacktrace && cp app/build/outputs/apk/release/app-release.apk HerreroApp-simulador.apk
+
+      - name: Guardar APK para el simulador
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulador-apk
+          path: HerreroApp-simulador.apk
+          retention-days: 1
+
       # Cada push a main publica una versión que la app puede descargar sola
       - name: Publicar versión
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.HERRERO_KEYSTORE != ''
@@ -93,3 +106,52 @@ jobs:
           git add -A
           git commit -qm "Capturas de ${{ github.sha }}"
           git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" capturas
+
+  # Teléfono simulado: hace un mueble, borra la app, la reinstala y recupera el proyecto (.github/telefono.py).
+  # Tarda, así que solo corre al lanzar el flujo a mano.
+  telefono:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 29, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulador-apk
+      - name: Probar
+        run: .github/telefono.sh ${{ matrix.api }} HerreroApp-simulador.apk salida
+      - name: Registro del teléfono
+        if: failure()
+        run: $ANDROID_HOME/platform-tools/adb logcat -d -t 400 | grep -E "AndroidRuntime|com.rene.herrero|MediaProvider|ExternalStorage" | tail -120 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telefono-${{ matrix.api }}
+          path: salida
+          retention-days: 7
+
+  # Las capturas del teléfono simulado van a la rama "capturas", junto a las demás
+  juntar:
+    if: always() && github.event_name == 'workflow_dispatch'
+    needs: [capturas, telefono]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: telefono-*
+          path: telefonos
+      - name: Subir a la rama capturas
+        run: |
+          git clone -q --depth 1 -b capturas "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" rama
+          cp -r telefonos/* rama/
+          cd rama
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "Capturas de ${{ github.sha }}, con teléfono simulado"
+          git push -q origin capturas

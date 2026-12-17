@@ -77,6 +77,7 @@ object HIcons {
     val Share = line("share", "M12,15v-12", "M7,8l5,-5l5,5", "M5,12v9h14v-9")
     val Save = line("save", "M12,3v12", "M7,10l5,5l5,-5", "M4,20h16")
     val Trash = line("trash", "M3,6h18", "M9,6v-3h6v3", "M6,6l1,15h10l1,-15", "M10,10v7M14,10v7")
+    val Folder = line("folder", "M3,20v-15h7l2.500,3h8.500v12z", "M3,11.500h18")
     val Copy = line("copy", "M8,8h13v13h-13z", "M16,8v-5h-13v13h5")
     val Mirror = line("mirror", "M12,2v20", "M9,6l-6,11h6z", "M15,6l6,11h-6z")
     val Sliders = line("sliders", "M3,7h9M18,7h3M3,17h3M12,17h9", "M15,4a3,3 0,1 0,0 6a3,3 0,1 0,0 -6", "M9,14a3,3 0,1 0,0 6a3,3 0,1 0,0 -6")

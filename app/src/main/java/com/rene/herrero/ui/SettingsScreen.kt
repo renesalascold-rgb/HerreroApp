@@ -1,8 +1,6 @@
 package com.rene.herrero.ui
 
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,10 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.rene.herrero.data.AppStore
 import com.rene.herrero.data.Updater
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 private sealed class UpdateState {
@@ -91,26 +86,6 @@ fun SettingsScreen(store: AppStore, onBack: () -> Unit) {
         }
     }
 
-    // Respaldo
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(store.exportAll().toString(2).toByteArray()) }
-                    ?: error("No se pudo abrir el archivo")
-            }.onSuccess { Toast.makeText(context, "Respaldo guardado (${store.designs.size} proyectos)", Toast.LENGTH_SHORT).show() }
-                .onFailure { Toast.makeText(context, "No se pudo guardar: ${it.message}", Toast.LENGTH_LONG).show() }
-        }
-    }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                val text = context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } ?: error("No se pudo leer")
-                store.importAll(JSONObject(text))
-            }.onSuccess { n -> Toast.makeText(context, "Se importaron $n proyectos", Toast.LENGTH_SHORT).show() }
-                .onFailure { Toast.makeText(context, "No se pudo importar: ${it.message}", Toast.LENGTH_LONG).show() }
-        }
-    }
-
     Column(Modifier.fillMaxSize()) {
         BackBar("Ajustes", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Edge), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -130,6 +105,7 @@ fun SettingsScreen(store: AppStore, onBack: () -> Unit) {
                     { u -> store.updateSettings { it.copy(unit = u.name) } }, Modifier.fillMaxWidth(), fill = true,
                 )
             }
+            BackupPanel(store)
             Panel {
                 Text("Actualizaciones", style = MaterialTheme.typography.titleLarge)
                 Help("Tienes la versión $currentName.")
@@ -172,17 +148,6 @@ fun SettingsScreen(store: AppStore, onBack: () -> Unit) {
                     }
                 }
             }
-            Panel {
-                Text("Respaldo", style = MaterialTheme.typography.titleLarge)
-                Help("Guarda tus proyectos, precios y perfiles en un archivo, para pasarlos a otro celular o no perderlos.")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SoftButton("Guardar copia", {
-                        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                        exportLauncher.launch("HerreroApp respaldo $stamp.json")
-                    }, Modifier.weight(1f))
-                    SoftButton("Abrir copia", { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, Modifier.weight(1f))
-                }
-            }
             Text(
                 "HerreroApp funciona sin internet, sin anuncios y sin cuentas. Solo se conecta para buscar versiones nuevas en github.com/${Updater.REPO}.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 28.dp),
@@ -192,7 +157,7 @@ fun SettingsScreen(store: AppStore, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Help(text: String) = Text(
+internal fun Help(text: String) = Text(
     text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
 )
 

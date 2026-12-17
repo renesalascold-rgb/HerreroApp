@@ -34,6 +34,7 @@ import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import com.rene.herrero.data.AppStore
+import com.rene.herrero.data.FakePhone
 import com.rene.herrero.export.Paper
 import com.rene.herrero.export.PdfExporter
 import com.rene.herrero.model.Design
@@ -44,7 +45,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 /**
  * Capturas de pantalla para revisar la interfaz sin emulador.
@@ -59,8 +59,7 @@ class Capturas {
     @Before
     fun setUp() {
         assumeTrue(System.getenv("CAPTURAS") == "1")
-        val root = File(System.getProperty("java.io.tmpdir"), "herrero-capturas-${System.nanoTime()}")
-        store = AppStore(root)
+        store = FakePhone().install()
         listOf("mesa_comedor", "carro_herramientas", "escritorio_l", "librero").forEachIndexed { i, id -> store.save(fromTemplate(id, "d$i")) }
     }
 
@@ -105,7 +104,17 @@ class Capturas {
         return w
     }
 
-    @Test fun bienvenida() = paparazzi.snapshot("00_bienvenida") { Host { HerreroRoot(AppStore(File(System.getProperty("java.io.tmpdir"), "herrero-vacio-${System.nanoTime()}"))) } }
+    @Test fun bienvenida() = paparazzi.snapshot("00_bienvenida") { Host { HerreroRoot(FakePhone().install()) } }
+
+    /** La app se borró y se volvió a instalar. */
+    private fun reinstalled(): AppStore {
+        val phone = FakePhone()
+        phone.install().apply { save(fromTemplate("librero", "x")); backup.flush() }
+        return phone.install()
+    }
+    @Test fun bienvenidaDeRegreso() { val s = reinstalled(); paparazzi.snapshot("00_bienvenida_de_regreso") { Host { HerreroRoot(s) } } }
+    @Test fun inicioConCopiasDeAntes() { val s = reinstalled().apply { save(fromTemplate("mesa_comedor", "d0")) }; paparazzi.snapshot("01_inicio_copias_de_antes") { Host { HerreroRoot(s) } } }
+    @Test fun inicioSinCarpeta() { val s = FakePhone(android = 28).install().apply { save(fromTemplate("mesa_comedor", "d0")); backup.flush() }; paparazzi.snapshot("01_inicio_sin_carpeta") { Host { HerreroRoot(s) } } }
     @Test fun inicio() { working(); paparazzi.snapshot("01_inicio") { Host { HerreroRoot(store) } } }
     @Test fun inicioOscuro() { working(); store.updateSettings { it.copy(theme = "DARK") }; paparazzi.snapshot("01_inicio_oscuro") { Host { HerreroRoot(store) } } }
     @Test fun inicioLetraGrande() { working(); bigText(); paparazzi.snapshot("01_inicio_letra_grande") { Host { HerreroRoot(store) } } }
@@ -148,8 +157,10 @@ class Capturas {
     @Test fun guia() = shot("08_guia") { GuideScreen({}, {}) }
     @Test fun guiaTema() { tall(7000); shot("08_guia_tema") { GuideDetailScreen("procesos") {} } }
     @Test fun guiaAsistente() { tall(3600); shot("08_guia_asistente") { AssistantScreen {} } }
-    @Test fun ajustes() = shot("09_ajustes") { SettingsScreen(store) {} }
-    @Test fun ajustesOscuro() = shot("09_ajustes_oscuro", ThemeMode.DARK) { SettingsScreen(store) {} }
+    @Test fun ajustes() { store.backup.flush(); tall(2900); shot("09_ajustes") { SettingsScreen(store) {} } }
+    @Test fun ajustesOscuro() { store.backup.flush(); shot("09_ajustes_oscuro", ThemeMode.DARK) { SettingsScreen(store) {} } }
+    @Test fun ajustesSinCarpeta() { val s = FakePhone(android = 28).install().apply { save(fromTemplate("mesa_comedor", "d0")); backup.flush() }; shot("09_ajustes_sin_carpeta") { SettingsScreen(s) {} } }
+    @Test fun ajustesSinEspacio() { val s = FakePhone().apply { full = true }.install().apply { save(fromTemplate("mesa_comedor", "d0")); backup.flush() }; shot("09_ajustes_sin_espacio") { SettingsScreen(s) {} } }
     @Test fun materiales() = shot("10_materiales") { MaterialsScreen(store) }
     @Test fun materialesTableros() = shot("10_materiales_tableros") { MaterialsScreen(store, initialTab = 1) }
     @Test fun materialesCorte() = shot("10_materiales_corte") { MaterialsScreen(store, initialTab = 2) }

@@ -18,6 +18,8 @@ import com.rene.herrero.model.ProfileCatalog
 import com.rene.herrero.model.ProfileType
 import com.rene.herrero.ui.LengthUnit
 import com.rene.herrero.ui.Units
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -51,8 +53,9 @@ data class Settings(
 /**
  * Guarda todo en archivos JSON dentro de la app (sin internet, sin cuentas).
  * Diseños: files/designs/<id>.json · Ajustes: files/settings.json
+ * Esos archivos se borran al desinstalar; por eso cada cambio se copia también fuera de la app ([backup]).
  */
-class AppStore internal constructor(root: File) {
+class AppStore internal constructor(root: File, folders: BackupFolders = NoFolders, memory: File = root) {
     private val dir = File(root, "designs").apply { mkdirs() }
     private val settingsFile = File(root, "settings.json")
     private val disk = Executors.newSingleThreadExecutor()
@@ -61,6 +64,9 @@ class AppStore internal constructor(root: File) {
 
     val designs = mutableStateListOf<Design>()
     val settings = mutableStateOf(Settings())
+
+    /** Copia en una carpeta del teléfono que no se borra con la app. */
+    val backup = Backup(File(memory, "backup.json"), folders)
 
     /** Versión nueva disponible (se revisa al abrir la app). */
     val update = mutableStateOf<Updater.Release?>(null)
@@ -74,7 +80,11 @@ class AppStore internal constructor(root: File) {
             runCatching { readDesign(JSONObject(f.readText())) }.getOrNull()
         }
         designs.addAll(loaded.sortedByDescending { it.updatedAt })
+        // Por si la última vez se cerró antes de copiar, o alguien borró la carpeta; si todo está igual no escribe nada
+        changed()
     }
+
+    private fun changed() = backup.changed(designs.toList(), settings.value)
 
     val allProfiles: List<Profile> get() = ProfileCatalog.base + settings.value.customProfiles
 
@@ -88,6 +98,21 @@ class AppStore internal constructor(root: File) {
         val i = designs.indexOfFirst { it.id == d.id }
         if (i >= 0) designs.removeAt(i)
         designs.add(0, d)
+        write(d)
+        changed()
+    }
+
+    /** Pone proyectos que vienen de una copia, con su fecha. Los que ya existen (mismo id) se reemplazan. */
+    private fun put(list: List<Design>) {
+        if (list.isEmpty()) return
+        val ids = list.map { it.id }.toSet()
+        val all = (designs.filter { it.id !in ids } + list).sortedByDescending { it.updatedAt }
+        designs.clear()
+        designs.addAll(all)
+        list.forEach(::write)
+    }
+
+    private fun write(d: Design) {
         // Al jalar el flexómetro llegan decenas de cambios por segundo: se escribe en otro hilo y solo el último
         if (pending.put(d.id, d) == null) disk.execute {
             pending.remove(d.id)?.let { last -> writeSafely(File(dir, "${last.id}.json")) { writeDesign(last).toString() } }
@@ -98,55 +123,51 @@ class AppStore internal constructor(root: File) {
         designs.removeAll { it.id == id }
         pending.remove(id)
         disk.execute { File(dir, "$id.json").delete() }
+        changed()
     }
 
     /** Espera a que termine de escribirse lo pendiente (para las pruebas). */
     internal fun flush() { disk.submit {}.get() }
 
-    /** Escribe en un archivo aparte y luego lo cambia de nombre: si el teléfono se apaga a la mitad, queda el anterior. */
-    private fun writeSafely(file: File, text: () -> String) {
-        runCatching {
-            val t = text()
-            val tmp = File(file.path + ".tmp")
-            tmp.writeText(t)
-            if (!tmp.renameTo(file)) { file.writeText(t); tmp.delete() }
-        }
-    }
-
-    /** Todos los proyectos y ajustes en un solo JSON para respaldar. */
-    fun exportAll(): JSONObject = JSONObject().apply {
-        put("app", "HerreroApp")
-        put("format", 1)
-        put("exportedAt", System.currentTimeMillis())
-        put("settings", writeSettings(settings.value))
-        put("designs", JSONArray().apply { designs.forEach { put(writeDesign(it)) } })
-    }
+    /** Todos los proyectos y ajustes en un solo JSON, para «Guardar copia». */
+    fun exportAll(): JSONObject = backup.sign(writeAll(designs, settings.value).put("exportedAt", System.currentTimeMillis()))
 
     /**
-     * Agrega los proyectos de un respaldo. Los que ya existen (mismo id) se reemplazan.
-     * Regresa cuántos proyectos se importaron.
+     * «Abrir copia»: agrega los proyectos de un archivo. Los que ya existen (mismo id) quedan como en la copia.
+     * Regresa cuántos proyectos traía.
      */
-    fun importAll(o: JSONObject): Int {
-        val arr = o.optJSONArray("designs") ?: error("El archivo no es un respaldo de HerreroApp")
-        var count = 0
-        for (i in 0 until arr.length()) {
-            val d = runCatching { readDesign(arr.getJSONObject(i)) }.getOrNull() ?: continue
-            save(d.copy(updatedAt = d.updatedAt))
-            count++
-        }
-        o.optJSONObject("settings")?.let { so ->
-            val imported = runCatching { readSettings(so) }.getOrNull()
-            if (imported != null) {
-                updateSettings { cur ->
-                    cur.copy(
-                        barPrices = imported.barPrices + cur.barPrices,
-                        panelPrices = imported.panelPrices + cur.panelPrices,
-                        customProfiles = cur.customProfiles + imported.customProfiles.filter { p -> cur.customProfiles.none { it.id == p.id } },
-                    )
-                }
-            }
-        }
-        return count
+    fun importAll(text: String): Int {
+        val found = Backup.join(listOf(text)) ?: error("El archivo no es una copia de HerreroApp")
+        take(found, found.designs)
+        return found.designs.size
+    }
+
+    /** Qué pasó al señalar una carpeta. */
+    class Opened(
+        /** Proyectos que llegaron; null si ahí no había ninguna copia. */
+        val arrived: Int?,
+        /** Las copias ya se hacen en esa carpeta (o se quedan en la de siempre, si no se pidió cambiarla). */
+        val ok: Boolean,
+    )
+
+    /**
+     * La persona señaló una carpeta. Se traen los proyectos que haya ahí y, si se quiso cambiar ([move]) o todavía no se
+     * había elegido ninguna, desde ahora las copias van a esa carpeta. De cada proyecto se queda la versión más nueva.
+     */
+    suspend fun openFolder(picked: String, move: Boolean): Opened {
+        val found = withContext(Dispatchers.IO) { backup.look(picked) }
+        val fresh = found?.designs.orEmpty().filter { d -> (design(d.id)?.updatedAt ?: -1L) < d.updatedAt }
+        if (found != null) take(found, fresh)
+        val ok = if (move || (found != null && backup.state.value.place == null)) withContext(Dispatchers.IO) { backup.use(picked) } else true
+        changed()
+        return Opened(found?.let { fresh.size }, ok)
+    }
+
+    private fun take(found: Backup.Found, list: List<Design>) {
+        put(list)
+        backup.include(found.installs)
+        found.settings?.let { from -> updateSettings { fill(it, from) } }
+        changed()
     }
 
     fun updateSettings(transform: (Settings) -> Settings) {
@@ -154,16 +175,59 @@ class AppStore internal constructor(root: File) {
         settings.value = s
         Units.state.value = LengthUnit.from(s.unit)
         writeSafely(settingsFile) { writeSettings(s).toString() }
+        changed()
     }
 
     companion object {
         @Volatile private var instance: AppStore? = null
         fun get(context: Context): AppStore =
             instance ?: synchronized(this) {
-                instance ?: AppStore(context.applicationContext.filesDir).also { instance = it }
+                instance ?: context.applicationContext.let { app ->
+                    // noBackupFilesDir: lo que sabe de sus copias es de esta instalación, no debe llegar a otra por la nube de Google
+                    AppStore(app.filesDir, PhoneFolders(app), app.noBackupFilesDir).also { instance = it }
+                }
             }
 
+        /** Escribe en un archivo aparte y luego lo cambia de nombre: si el teléfono se apaga a la mitad, queda el anterior. */
+        internal fun writeSafely(file: File, text: () -> String) {
+            runCatching {
+                val t = text()
+                val tmp = File(file.path + ".tmp")
+                tmp.writeText(t)
+                if (!tmp.renameTo(file)) { file.writeText(t); tmp.delete() }
+            }
+        }
+
+        /** Ajustes que llegan en una copia: lo que la persona ya cambió en esta app manda, y de la copia se toma lo demás. */
+        internal fun fill(current: Settings, from: Settings): Settings {
+            val factory = Settings()
+            fun <T> pick(get: (Settings) -> T): T = if (get(current) == get(factory)) get(from) else get(current)
+            return Settings(
+                stock = pick { it.stock },
+                kerf = pick { it.kerf },
+                barPrices = from.barPrices + current.barPrices,
+                panelPrices = from.panelPrices + current.panelPrices,
+                customProfiles = current.customProfiles + from.customProfiles.filter { p -> current.customProfiles.none { it.id == p.id } },
+                tipsSeen = current.tipsSeen || from.tipsSeen,
+                unit = pick { it.unit },
+                sheetLength = pick { it.sheetLength },
+                sheetWidth = pick { it.sheetWidth },
+                saw = pick { it.saw },
+                grain = pick { it.grain },
+                densities = from.densities + current.densities,
+                theme = pick { it.theme },
+            )
+        }
+
         // ---------- JSON ----------
+
+        /** Todo lo que hay que cuidar, en un solo JSON. */
+        internal fun writeAll(designs: List<Design>, settings: Settings): JSONObject = JSONObject().apply {
+            put("app", "HerreroApp")
+            put("format", 1)
+            put("settings", writeSettings(settings))
+            put("designs", JSONArray().apply { designs.forEach { put(writeDesign(it)) } })
+        }
 
         fun writeDesign(d: Design): JSONObject = JSONObject().apply {
             put("id", d.id)

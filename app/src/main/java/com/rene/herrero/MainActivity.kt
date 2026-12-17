@@ -21,4 +21,10 @@ class MainActivity : ComponentActivity() {
         if (mode == ThemeMode.DARK || (mode == ThemeMode.SYSTEM && night)) window.setBackgroundDrawable(ColorDrawable(0xFF131618.toInt()))
         setContent { HerreroRoot(store) }
     }
+
+    override fun onStop() {
+        super.onStop()
+        // Antes de que alguien la cierre o la desinstale, que la copia en la carpeta quede al día
+        AppStore.get(this).backup.hurry()
+    }
 }
