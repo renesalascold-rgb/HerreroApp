@@ -248,6 +248,8 @@ wait(r"^Plano$")
 back()
 wait(r"^Tus otros proyectos$")
 # El de más abajo es la mesa; el escritorio, recién hecho, está arriba en grande
+adb("shell", "input", "swipe", str(width // 2), "1500", str(width // 2), "500", "400")
+time.sleep(1.5)
 options = max((xy for t, xy, _ in screen() if t == "Opciones del proyecto"), key=lambda xy: xy[1])
 adb("shell", "input", "tap", *map(str, options))
 tap(r"^Eliminar$")
