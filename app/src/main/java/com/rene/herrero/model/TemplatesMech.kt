@@ -425,9 +425,9 @@ object MechTemplates {
     val list: List<FurnitureTemplate> = listOf(
         // ---------------- Cajones y puertas ----------------
         FurnitureTemplate("cajonera", "Cajonera", CAJ, "Mueble de 4 cajones sobre correderas telescópicas.", "tc_1_16",
-            cabinetParams(500.0, 450.0, 800.0, 80.0, 4, 170.0, 0), drawerTips) { cabinet(it, CabinetSpec()) },
-        FurnitureTemplate("comoda", "Cómoda", CAJ, "Cómoda ancha de 6 cajones en dos columnas visuales.", "tc_1_16",
-            cabinetParams(1000.0, 480.0, 900.0, 120.0, 4, 185.0, 0), drawerTips + "Para que se vean dos columnas, pon dos frentes por cajón o una división al centro.") { cabinet(it, CabinetSpec()) },
+            cabinetParams(500.0, 450.0, 800.0, 80.0, 4, 165.0, 0), drawerTips) { cabinet(it, CabinetSpec()) },
+        FurnitureTemplate("comoda", "Cómoda", CAJ, "Cómoda ancha de 4 cajones grandes.", "tc_1_16",
+            cabinetParams(1000.0, 480.0, 900.0, 120.0, 4, 180.0, 0), drawerTips + "Para que se vean dos columnas, pon dos frentes por cajón o una división al centro.") { cabinet(it, CabinetSpec()) },
         FurnitureTemplate("buro_cajon", "Buró con cajón", CAJ, "Buró con un cajón arriba y repisa abierta abajo.", "tc_1_18",
             cabinetParams(450.0, 400.0, 560.0, 120.0, 1, 150.0, 0, 20.0), drawerTips) { cabinet(it, CabinetSpec()) },
         FurnitureTemplate("archivero", "Archivero", CAJ, "Archivero de 3 cajones altos para carpetas colgantes.", "ptr_1_14",
@@ -456,7 +456,7 @@ object MechTemplates {
             cabinetParams(1000.0, 550.0, 900.0, 0.0, 1, 150.0, 1, 30.0, 150.0), drawerTips + wheelTips) { cabinet(it, CabinetSpec(wheels = true)) },
         FurnitureTemplate("gabinete_colgante", "Gabinete colgante", CAJ, "Gabinete para colgar en la pared con dos puertas.", "tc_1_18",
             cabinetParams(800.0, 320.0, 600.0, 0.0, 0, 150.0, 1, 0.0), doorTips + "Cuélgalo de un riel francés o de taquetes a la pared con al menos 4 puntos.") { cabinet(it, CabinetSpec(doors = Doors.HINGED)) },
-        FurnitureTemplate("mueble_tv_cajones", "Mueble de TV con cajones", CAJ, "Mueble bajo con dos cajones para controles y cables.", "tc_1_18",
+        FurnitureTemplate("mueble_tv_cajones", "Mueble de TV con cajón", CAJ, "Mueble bajo con un cajón ancho para controles y cables, y repisa abierta.", "tc_1_18",
             cabinetParams(1600.0, 420.0, 520.0, 150.0, 1, 150.0, 0, 25.0), drawerTips) { cabinet(it, CabinetSpec()) },
         FurnitureTemplate("zapatera_puertas", "Zapatera con puertas", CAJ, "Zapatera cerrada con puertas y tres repisas.", "tc_1_18",
             cabinetParams(800.0, 350.0, 1000.0, 100.0, 0, 150.0, 3, 25.0), doorTips) { cabinet(it, CabinetSpec(doors = Doors.HINGED)) },

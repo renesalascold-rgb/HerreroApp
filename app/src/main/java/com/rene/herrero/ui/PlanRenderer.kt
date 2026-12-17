@@ -10,6 +10,7 @@ import com.rene.herrero.model.DepthSort
 import com.rene.herrero.model.HardwareShapes
 import com.rene.herrero.model.Design
 import com.rene.herrero.model.Profile
+import com.rene.herrero.model.ProfileType
 import com.rene.herrero.model.Vec3
 import com.rene.herrero.model.WeldJoint
 import com.rene.herrero.model.fmt
@@ -161,7 +162,11 @@ object PlanRenderer {
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private fun items(design: Design, profileOf: (String) -> Profile): List<Item> =
-        design.members.map { Item(it.id, it.box(profileOf(it.profileId)), false, it.axis, it.length) } +
+        design.members.map {
+            val p = profileOf(it.profileId)
+            val round = p.type == ProfileType.TUBO_REDONDO || p.type == ProfileType.REDONDO_SOLIDO
+            Item(it.id, it.box(p), false, it.axis, it.length, cyl = if (round) it.axis else null)
+        } +
             design.panels.map { Item(it.id, it.box, true, null, 0.0, materialColor(it.material), wood = isWood(it.material)) } +
             design.hardware.flatMap { h -> HardwareShapes.of(h).map { s -> Item(h.id, s.box, false, null, 0.0, s.color.toInt(), cyl = s.cylAxis) } }
 
@@ -261,6 +266,9 @@ object PlanRenderer {
 
     /** Cámara de inicio: la misma de las fotos del catálogo. */
     private val HOME = Camera()
+
+    private const val AMBIENT = 0.66
+    private const val DIFFUSE = 0.42
 
     private fun darker(c: Int) = shade(withAlpha(c, 0xFF), 0.5)
 
@@ -393,26 +401,37 @@ object PlanRenderer {
                     proj(p3[0], p3[1], p3[2], tmp)
                     ring[e][q * 2] = tmp[0]; ring[e][q * 2 + 1] = tmp[1]
                 }
-                fun faceFor(nrm: DoubleArray, pts: FloatArray, outline: Boolean) {
+                fun faceFor(nrm: DoubleArray, pts: FloatArray, outline: Boolean): Boolean {
                     val nx1 = nrm[0] * cy - nrm[1] * sy
                     val ny1 = nrm[0] * sy + nrm[1] * cy
                     val nd = ny1 * cp - nrm[2] * sp
-                    if (nd >= -1e-6) return
+                    if (nd >= -1e-6) return false
                     val nv = nrm[2] * cp + ny1 * sp
                     val light = (nx1 * lu + nv * lv + nd * ld).coerceAtLeast(0.0)
-                    faceList += Face(it.id, pts, shade(base, 0.5 + 0.6 * light), if (outline) edge else 0, 0)
+                    faceList += Face(it.id, pts, shade(base, AMBIENT + DIFFUSE * light), if (outline) edge else 0, 0)
+                    return true
                 }
+                val seen = BooleanArray(seg)
                 for (q in 0 until seg) {
                     val q2 = (q + 1) % seg
                     val tm = 2 * Math.PI * (q + 0.5) / seg
                     val nrm = DoubleArray(3); nrm[ui] = cos(tm); nrm[vi] = sin(tm)
-                    faceFor(
+                    seen[q] = faceFor(
                         nrm,
                         floatArrayOf(
                             ring[0][q * 2].toFloat(), ring[0][q * 2 + 1].toFloat(), ring[0][q2 * 2].toFloat(), ring[0][q2 * 2 + 1].toFloat(),
                             ring[1][q2 * 2].toFloat(), ring[1][q2 * 2 + 1].toFloat(), ring[1][q * 2].toFloat(), ring[1][q * 2 + 1].toFloat(),
                         ),
                         false,
+                    )
+                }
+                // Contorno del tubo: donde termina el lado visible
+                for (q in 0 until seg) {
+                    val q2 = (q + 1) % seg
+                    if (seen[q] != seen[q2]) faceList += Face(
+                        it.id,
+                        floatArrayOf(ring[0][q2 * 2].toFloat(), ring[0][q2 * 2 + 1].toFloat(), ring[1][q2 * 2].toFloat(), ring[1][q2 * 2 + 1].toFloat()),
+                        0, edge, 0,
                     )
                 }
                 for (e in 0 until 2) {
@@ -438,7 +457,7 @@ object PlanRenderer {
                     pts[2 * j + 1] = syy[idx[j]].toFloat()
                 }
                 val grain = if (!showGrain) 0 else if (longAxis == (idx[0] xor idx[1])) 1 else if (longAxis == (idx[0] xor idx[3])) 2 else 0
-                faceList += Face(it.id, pts, shade(base, 0.5 + 0.6 * light), edge, grain)
+                faceList += Face(it.id, pts, shade(base, AMBIENT + DIFFUSE * light), edge, grain)
             }
         }
         // La profundidad crece hacia (sen·cos, cos·cos, -sen): mismo eje que usa proj()
@@ -450,8 +469,10 @@ object PlanRenderer {
             path.moveTo(f.pts[0], f.pts[1])
             for (j in 1 until f.pts.size / 2) path.lineTo(f.pts[2 * j], f.pts[2 * j + 1])
             path.close()
-            fill.color = f.color
-            c.drawPath(path, fill)
+            if (f.color != 0) {
+                fill.color = f.color
+                c.drawPath(path, fill)
+            }
             if (f.grain != 0) drawGrain(c, f, style)
             if (f.edge != 0) {
                 stroke.strokeWidth = 0.8f * style.unit
