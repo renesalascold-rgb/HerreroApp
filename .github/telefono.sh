@@ -20,7 +20,7 @@ echo "disk.dataPartition.size=3G" >> "$ANDROID_AVD_HOME/tel.avd/config.ini"
 mkdir -p "$OUT"
 # Que el simulador ofrezca OpenGL ES 3.1 (el 3D realista lo necesita)
 mkdir -p "$HOME/.android" && echo "GLESDynamicVersion = on" >> "$HOME/.android/advancedFeatures.ini"
-nohup emulator -avd tel -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect \
+nohup emulator -avd tel -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${GPU:-swangle_indirect} \
   -camera-back none -camera-front none -memory 4096 > "$OUT/emulador.txt" 2>&1 &
 
 enciende() {
