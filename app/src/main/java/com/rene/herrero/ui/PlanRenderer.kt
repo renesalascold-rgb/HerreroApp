@@ -13,7 +13,6 @@ import com.rene.herrero.model.Profile
 import com.rene.herrero.model.ProfileType
 import com.rene.herrero.model.Vec3
 import com.rene.herrero.model.WeldJoint
-import com.rene.herrero.model.fmt
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max

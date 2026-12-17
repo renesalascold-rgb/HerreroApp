@@ -11,10 +11,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -151,9 +151,11 @@ fun InteractivePlan(
 @Composable
 fun PhotoPlan(photo: Int?, design: Design, profileOf: (String) -> Profile, showPhoto: Boolean, modifier: Modifier = Modifier, description: String? = null) {
     val k by animateFloatAsState(if (showPhoto && photo != null) 1f else 0f, tween(420), label = "foto")
-    Box(modifier.background(MaterialTheme.taller.tile).clipToBounds(), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.background(MaterialTheme.taller.tile).clipToBounds(), contentAlignment = Alignment.Center) {
+        // La foto es cuadrada: el dibujo ocupa el mismo cuadro
+        val side = minOf(maxWidth, maxHeight)
         if (k < 1f) {
-            Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(side), contentAlignment = Alignment.Center) {
                 InteractivePlan(
                     design, profileOf, PlanView.ISO, null, {}, Modifier.fillMaxSize(PHOTO_FRAME),
                     options = RenderOptions(dims3d = true, tight = true), onTile = true,

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
+import com.android.resources.ScreenOrientation
 import com.rene.herrero.data.AppStore
 import com.rene.herrero.export.Paper
 import com.rene.herrero.export.PdfExporter
@@ -93,6 +94,9 @@ class Capturas {
     private fun small() = paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_6.copy(screenWidth = 945, screenHeight = 1680))
     private fun bigText() = paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_6.copy(fontScale = 1.3f))
 
+    /** Teléfono acostado. */
+    private fun wide() = paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_6.copy(screenWidth = 2400, screenHeight = 1080, orientation = ScreenOrientation.LANDSCAPE))
+
     private fun working(): Design {
         val d = store.design("d0")!!
         val steps = com.rene.herrero.model.AssemblyPlanner.stepsFor(d) { store.profile(it) }
@@ -116,6 +120,8 @@ class Capturas {
     @Test fun editorPlano() = shot("04_editor_plano") { EditorScreen(store, "d1", {}, {}) }
     @Test fun editorPlanoOscuro() = shot("04_editor_plano_oscuro", ThemeMode.DARK) { EditorScreen(store, "d0", {}, {}) }
     @Test fun editorChico() { small(); shot("04_editor_chico") { EditorScreen(store, "d0", {}, {}) } }
+    @Test fun editorAcostado() { wide(); shot("04_editor_acostado") { EditorScreen(store, "d1", {}, {}) } }
+    @Test fun configurarAcostado() { wide(); shot("03_configurar_acostado") { TemplateConfigScreen(store, "mesa_c", {}, {}) } }
     @Test fun editorPieza() { tall(4200); shot("04_editor_pieza") { EditorScreen(store, "d0", {}, {}, initialPiece = "m1") } }
     @Test fun editorPiezas() = shot("04_editor_piezas") { EditorScreen(store, "d1", {}, {}, initialParts = true) }
     @Test fun editorVacio() { store.save(Design("vacio", "Proyecto en blanco")); shot("04_editor_vacio") { EditorScreen(store, "vacio", {}, {}) } }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,6 +87,27 @@ fun Modifier.bleed(side: Dp = Edge) = layout { m, c ->
     val w = c.maxWidth + 2 * e
     val p = m.measure(c.copy(minWidth = w, maxWidth = w))
     layout(c.maxWidth, p.height) { p.place(-e, 0) }
+}
+
+/**
+ * Dibujo y controles: uno sobre otro con el teléfono parado ([fraction] es la altura del dibujo),
+ * lado a lado si la pantalla es más ancha que alta.
+ */
+@Composable
+fun Panes(fraction: Float, modifier: Modifier = Modifier, picture: @Composable BoxScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        if (maxWidth > 560.dp && maxWidth > maxHeight) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight(), content = picture)
+                Column(Modifier.weight(1f).fillMaxHeight(), content = content)
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().fillMaxHeight(fraction), content = picture)
+                Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+            }
+        }
+    }
 }
 
 /** El botón de atrás del celular primero cierra lo que esté abierto en la pantalla. */

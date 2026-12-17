@@ -10,7 +10,6 @@ import com.rene.herrero.model.BarLayout
 import com.rene.herrero.model.Profile
 import com.rene.herrero.model.ProfileType
 import com.rene.herrero.model.USEFUL_LEFTOVER
-import com.rene.herrero.model.fmt
 import kotlin.math.max
 import kotlin.math.min
 

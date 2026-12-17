@@ -52,8 +52,8 @@ fun HerreroRoot(store: AppStore) {
         val entry by nav.currentBackStackEntryAsState()
         // En el primer cuadro todavía no hay pantalla registrada: es la de inicio
         val current = entry?.destination?.route ?: "proyectos"
-        val editor = current.startsWith("editor")
         // Al ponerle medidas a un mueble o dentro de un proyecto, la barra de abajo es de esa pantalla
+        val ownBar = current.startsWith("editor/") || current.startsWith("plantilla/")
         val showBar = tabs.any { it.route == current } || current == "ajustes" || current == "ajuste_soldadora" || current.startsWith("guia/")
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -73,8 +73,8 @@ fun HerreroRoot(store: AppStore) {
                 }
             },
         ) { padding ->
-            // El editor trae su propia barra, que llega hasta la orilla de la pantalla
-            val inner = if (editor) PaddingValues(top = padding.calculateTopPadding()) else padding
+            // La barra propia llega hasta la orilla de la pantalla
+            val inner = if (ownBar) PaddingValues(top = padding.calculateTopPadding()) else padding
             NavHost(
                 nav, startDestination = "proyectos",
                 modifier = Modifier.padding(inner).consumeWindowInsets(inner).imePadding(),

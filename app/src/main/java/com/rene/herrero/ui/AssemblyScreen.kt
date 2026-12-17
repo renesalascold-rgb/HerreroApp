@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,9 +77,10 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
     val scroll = rememberScrollState()
     LaunchedEffect(step.id) { scroll.scrollTo(0) }
 
-    Column(Modifier.fillMaxSize()) {
+    Panes(
+        0.4f,
         // Cortar y preparar se explican con una foto; lo demás, con lo que ya va armado en 3D
-        Box(Modifier.fillMaxWidth().fillMaxHeight(0.4f)) {
+        picture = {
             if (step.show.isEmpty() && photo != null) {
                 Photo(photo, Modifier.fillMaxSize(), description = step.title)
             } else {
@@ -99,7 +99,8 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
                     ),
                 )
             }
-        }
+        },
+    ) {
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = Edge)) {
             Progress(done, steps.size, Modifier.padding(top = 14.dp))
             Row(Modifier.padding(top = 14.dp)) {

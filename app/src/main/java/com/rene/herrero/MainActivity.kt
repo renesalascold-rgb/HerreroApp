@@ -1,17 +1,24 @@
 package com.rene.herrero
 
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.rene.herrero.data.AppStore
 import com.rene.herrero.ui.HerreroRoot
+import com.rene.herrero.ui.ThemeMode
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val store = AppStore.get(this)
+        // Con la apariencia oscura, que no destelle en blanco antes del primer cuadro
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val mode = ThemeMode.from(store.settings.value.theme)
+        if (mode == ThemeMode.DARK || (mode == ThemeMode.SYSTEM && night)) window.setBackgroundDrawable(ColorDrawable(0xFF131618.toInt()))
         setContent { HerreroRoot(store) }
     }
 }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,17 +72,21 @@ fun TubesTab(store: AppStore, design: Design, onPrices: () -> Unit) {
     val steelOnly = remember(design) { design.copy(panels = emptyList()) }
     val profileOf = { id: String -> store.profile(id) }
 
-    Column(Modifier.fillMaxSize()) {
-        // Mueble en 3D con los colores de las piezas (fijo arriba)
-        InteractivePlan(
-            design = steelOnly,
-            profileOf = profileOf,
-            view = PlanView.ISO,
-            selectedId = selectedId,
-            onSelect = { selectedId = it },
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.3f),
-            memberColors = colors,
-        )
+    Panes(
+        0.3f,
+        // Mueble en 3D con los colores de las piezas; se queda fijo
+        picture = {
+            InteractivePlan(
+                design = steelOnly,
+                profileOf = profileOf,
+                view = PlanView.ISO,
+                selectedId = selectedId,
+                onSelect = { selectedId = it },
+                modifier = Modifier.fillMaxSize(),
+                memberColors = colors,
+            )
+        },
+    ) {
         SelectionLine(report, design, selectedId) { selectedId = null }
 
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 32.dp)) {

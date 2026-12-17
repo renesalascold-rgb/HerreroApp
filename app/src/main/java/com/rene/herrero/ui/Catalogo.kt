@@ -11,13 +11,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -38,8 +40,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -157,6 +161,10 @@ private fun CatalogTile(p: Preview, photos: Boolean, profileOf: (String) -> Prof
     }
 }
 
+private val MeasuresSaver = Saver<SnapshotStateMap<String, Double>, HashMap<String, Double>>(
+    save = { HashMap(it) }, restore = { saved -> mutableStateMapOf<String, Double>().apply { putAll(saved) } },
+)
+
 /** Ponerle tus medidas a un mueble: la foto se vuelve plano en cuanto cambias algo, y abajo se ve cuánto material pide. */
 @Composable
 fun TemplateConfigScreen(store: AppStore, templateId: String, onBack: () -> Unit, onCreated: (String) -> Unit, startWithPhoto: Boolean = true) {
@@ -168,11 +176,12 @@ fun TemplateConfigScreen(store: AppStore, templateId: String, onBack: () -> Unit
         }
         return
     }
-    val values = remember { mutableStateMapOf<String, Double>().apply { putAll(t.defaults()) } }
-    var profileId by remember { mutableStateOf(t.defaultProfileId) }
-    var name by remember { mutableStateOf(t.name) }
+    // Se conservan al girar el teléfono
+    val values = rememberSaveable(saver = MeasuresSaver) { mutableStateMapOf<String, Double>().apply { putAll(t.defaults()) } }
+    var profileId by rememberSaveable { mutableStateOf(t.defaultProfileId) }
+    var name by rememberSaveable { mutableStateOf(t.name) }
     val photo = Fotos.mueble(t.id)
-    var showPhoto by remember { mutableStateOf(startWithPhoto && photo != null) }
+    var showPhoto by rememberSaveable { mutableStateOf(startWithPhoto && photo != null) }
     val profile = store.profile(profileId)
     val profileOf = { id: String -> store.profile(id) }
     val current = values.toMap()
@@ -194,55 +203,56 @@ fun TemplateConfigScreen(store: AppStore, templateId: String, onBack: () -> Unit
                 Switcher(listOf(true, false), showPhoto, { if (it) "Foto" else "Tu medida" }, { showPhoto = it }, Modifier.padding(end = Edge - 4.dp))
             }
         }
-        PhotoPlan(photo, preview, profileOf, showPhoto, Modifier.fillMaxWidth().fillMaxHeight(0.38f), description = t.name)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Edge)) {
-            Text(t.name, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 16.dp).semantics { heading() })
-            if (size != null) Text(Units.dims(size.sx, size.sy, size.sz), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 2.dp))
-            Text(t.description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        Panes(0.41f, Modifier.weight(1f), picture = { PhotoPlan(photo, preview, profileOf, showPhoto, Modifier.fillMaxSize(), description = t.name) }) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Edge)) {
+                Text(t.name, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 16.dp).semantics { heading() })
+                if (size != null) Text(Units.dims(size.sx, size.sy, size.sz), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 2.dp))
+                Text(t.description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
 
-            SectionTitle("Tus medidas")
-            t.params.forEach { p ->
-                if (p.toggle) {
-                    ToggleRow(p.label, (values[p.key] ?: 0.0) >= 0.5, { change(p.key, if (it) 1.0 else 0.0) })
-                } else {
-                    ParamSlider(
-                        p.label, values[p.key] ?: p.default, p.min, p.max, { change(p.key, it) },
-                        Modifier.fillMaxWidth(), unit = p.unit, integer = p.integer, help = p.help,
+                SectionTitle("Tus medidas")
+                t.params.forEach { p ->
+                    if (p.toggle) {
+                        ToggleRow(p.label, (values[p.key] ?: 0.0) >= 0.5, { change(p.key, if (it) 1.0 else 0.0) })
+                    } else {
+                        ParamSlider(
+                            p.label, values[p.key] ?: p.default, p.min, p.max, { change(p.key, it) },
+                            Modifier.fillMaxWidth(), unit = p.unit, integer = p.integer, help = p.help,
+                        )
+                    }
+                }
+                SectionTitle("Perfil de acero")
+                ProfilePicker("", store.allProfiles.filter { it.squareLike }, profile, { profileId = it.id; showPhoto = false }, Modifier.fillMaxWidth())
+                if (t.tips.isNotEmpty()) {
+                    SectionTitle("Antes de empezar")
+                    t.tips.forEach { Note(it, Modifier.padding(bottom = 8.dp)) }
+                }
+                TextInput("Nombre del proyecto", name, { name = it }, Modifier.padding(top = 20.dp))
+                Spacer(Modifier.height(24.dp))
+            }
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = Edge, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${count(tubes, "tubo")} de ${meters(settings.stock)}", style = MaterialTheme.typography.titleLarge)
+                        Text("${kg(kilos)} en total", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    MainButton(
+                        "Crear proyecto",
+                        onClick = {
+                            val d = Design(
+                                id = newId("d"),
+                                name = name.ifBlank { t.name },
+                                members = preview.members,
+                                panels = preview.panels,
+                                hardware = preview.hardware,
+                                templateId = t.id,
+                                templateProfileId = profileId,
+                                params = current,
+                            )
+                            store.save(d)
+                            onCreated(d.id)
+                        },
                     )
                 }
-            }
-            SectionTitle("Perfil de acero")
-            ProfilePicker("", store.allProfiles.filter { it.squareLike }, profile, { profileId = it.id; showPhoto = false }, Modifier.fillMaxWidth())
-            if (t.tips.isNotEmpty()) {
-                SectionTitle("Antes de empezar")
-                t.tips.forEach { Note(it, Modifier.padding(bottom = 8.dp)) }
-            }
-            TextInput("Nombre del proyecto", name, { name = it }, Modifier.padding(top = 20.dp))
-            Spacer(Modifier.height(24.dp))
-        }
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("${count(tubes, "tubo")} de ${meters(settings.stock)}", style = MaterialTheme.typography.titleLarge)
-                    Text("${kg(kilos)} en total", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                MainButton(
-                    "Crear proyecto",
-                    onClick = {
-                        val d = Design(
-                            id = newId("d"),
-                            name = name.ifBlank { t.name },
-                            members = preview.members,
-                            panels = preview.panels,
-                            hardware = preview.hardware,
-                            templateId = t.id,
-                            templateProfileId = profileId,
-                            params = current,
-                        )
-                        store.save(d)
-                        onCreated(d.id)
-                    },
-                )
             }
         }
     }
