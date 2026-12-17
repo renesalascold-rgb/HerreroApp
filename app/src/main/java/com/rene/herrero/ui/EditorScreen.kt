@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
@@ -29,8 +30,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -76,7 +75,7 @@ private enum class EditorTab(val label: String, val icon: ImageVector) {
 private fun pdfName(d: Design) = d.name.replace(Regex("[^A-Za-z0-9áéíóúñÁÉÍÓÚÑ _-]"), "") + " - plano.pdf"
 
 @Composable
-fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices: () -> Unit, onRealistic: (String) -> Unit = {}, onAr: (String) -> Unit = {}, initialTab: Int = 0, initialPiece: String? = null) {
+fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices: () -> Unit, onRealistic: (String) -> Unit = {}, initialTab: Int = 0, initialPiece: String? = null, initialParts: Boolean = false) {
     val initial = remember(designId) { store.design(designId) }
     if (initial == null) {
         Column(Modifier.fillMaxSize()) {
@@ -137,6 +136,7 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
             Box {
                 IconButton(onClick = { menu = true }) { Icon(HIcons.More, contentDescription = "Más opciones") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    MenuItem("Ver realista en 3D", HIcons.Cube) { menu = false; onRealistic(design.id) }
                     MenuItem("Compartir plano en PDF", HIcons.Share) { menu = false; sharePlanPdf(context, design, store) }
                     MenuItem("Guardar PDF", HIcons.Save) { menu = false; pdfLauncher.launch(pdfName(design)) }
                     MenuItem("Cambiar nombre", HIcons.Pencil) { menu = false; showRename = true }
@@ -145,7 +145,7 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                EditorTab.PLAN -> PlanTab(store, design, { d, record -> update(d, record) }, { d -> design = d }, onRealistic = { onRealistic(design.id) }, onAr = { onAr(design.id) }, initialPiece = initialPiece)
+                EditorTab.PLAN -> PlanTab(store, design, { d, record -> update(d, record) }, { d -> design = d }, onRealistic = { onRealistic(design.id) }, initialPiece = initialPiece, initialParts = initialParts)
                 EditorTab.TUBES -> TubesTab(store, design, onPrices)
                 EditorTab.CUTS -> CutsTab(
                     store, design, onPrices,
@@ -158,15 +158,7 @@ fun EditorScreen(store: AppStore, designId: String, onBack: () -> Unit, onPrices
         }
         // Con el teclado abierto la barra estorba
         if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-                EditorTab.values().forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t, onClick = { tab = t }, colors = barColors(),
-                        icon = { Icon(t.icon, contentDescription = null) },
-                        label = { Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-                    )
-                }
-            }
+            BottomBar(EditorTab.values().map { t -> BarItem(t.label, t.icon, tab == t) { tab = t } })
         }
     }
 
@@ -191,9 +183,10 @@ internal fun MenuItem(label: String, icon: ImageVector, onClick: () -> Unit) =
 private enum class PlanPanel { SIZE, PARTS }
 
 @Composable
-private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -> Unit, preview: (Design) -> Unit, onRealistic: () -> Unit, onAr: () -> Unit, initialPiece: String? = null) {
+private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -> Unit, preview: (Design) -> Unit, onRealistic: () -> Unit, initialPiece: String?, initialParts: Boolean) {
     var view by remember { mutableStateOf(PlanView.ISO) }
     var resetKey by remember { mutableIntStateOf(0) }
+    var moved by remember(view, resetKey) { mutableStateOf(false) }
     var selectedId by remember { mutableStateOf(initialPiece) }
     var big by remember { mutableStateOf(false) }
     var colored by remember { mutableStateOf(false) }
@@ -206,14 +199,13 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
     var addMenu by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     var showAddHw by remember { mutableStateOf(false) }
-    val arInfo = rememberArAvailability()
     var ghost by remember { mutableStateOf<Member?>(null) }
     var activeSnap by remember { mutableIntStateOf(-1) }
     var placeIndex by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val profileOf = { id: String -> store.profile(id) }
     val template = Templates.byId(design.templateId)
-    var panel by remember { mutableStateOf(if (template != null) PlanPanel.SIZE else PlanPanel.PARTS) }
+    var panel by remember { mutableStateOf(if (template != null && !initialParts) PlanPanel.SIZE else PlanPanel.PARTS) }
     val settings = store.settings.value
     val report = remember(design, settings) {
         CutListCalculator.compute(design, profileOf, { 0.0 }, emptyMap(), settings.stock, settings.kerf)
@@ -292,6 +284,8 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                     dims3d = showDims3d && view == PlanView.ISO && !placing,
                     seeThrough = seeThrough,
                 ),
+                inset = PaddingValues(start = 4.dp, top = 44.dp, end = 54.dp),
+                onMoved = { moved = true },
             )
             Switcher(PlanView.values().toList(), view, { if (it == PlanView.ISO) "3D" else it.label }, { view = it }, Modifier.align(Alignment.TopStart).padding(12.dp))
             Column(Modifier.align(Alignment.TopEnd).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -305,14 +299,10 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                         MenuToggle("Separar piezas", showExplode) { showExplode = !showExplode; if (!showExplode) explode = 0f else explode = 0.5f }
                     }
                 }
-                CanvasButton(HIcons.Center, "Centrar el dibujo") { resetKey++ }
                 CanvasButton(if (big) HIcons.Collapse else HIcons.Expand, if (big) "Achicar el dibujo" else "Agrandar el dibujo") { big = !big }
-            }
-            if (!placing) {
-                Row(Modifier.align(Alignment.BottomEnd).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (arInfo.supported) CanvasButton(HIcons.Room, "Ver en mi cuarto", text = "En mi cuarto", onClick = onAr)
-                    CanvasButton(HIcons.Cube, "Ver el mueble realista", text = "Realista", onClick = onRealistic)
-                }
+                if (!placing) CanvasButton(HIcons.Cube, "Ver realista en 3D", onRealistic)
+                // Solo hace falta cuando ya lo giraste o lo acercaste
+                if (moved) CanvasButton(HIcons.Center, "Regresar el dibujo a su lugar") { resetKey++ }
             }
         }
         if (!placing && showExplode) {
@@ -333,7 +323,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                 }
                 Spacer(Modifier.weight(1f))
                 Box {
-                    SoftButton("Agregar", { addMenu = true }, icon = HIcons.Plus)
+                    SoftButton("Agregar", { addMenu = true }, Modifier.height(46.dp), icon = HIcons.Plus)
                     DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                         MenuItem("Barra de acero", HIcons.Tube) { addMenu = false; showAdd = true }
                         MenuItem("Tablero o cubierta", HIcons.Layers) { addMenu = false; addPanel() }
@@ -437,7 +427,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                         items(design.panels, key = { it.id }) { p ->
                             PieceRow(
                                 badge = { LetterBadge("", Color(PlanRenderer.materialColor(p.material) ?: 0xFFD3A76D.toInt()).copy(alpha = 1f), icon = HIcons.Layers) },
-                                title = p.name, subtitle = "${p.material}, ${Units.dims(p.sx, p.sy, p.sz)}", value = "", onClick = { selectedId = p.id },
+                                title = p.name, subtitle = "${p.material}, ${Units.board(p.sx, p.sy, p.sz)}", value = "", onClick = { selectedId = p.id },
                             )
                         }
                         items(design.hardware, key = { it.id }) { h ->
@@ -492,26 +482,30 @@ private fun MenuToggle(label: String, on: Boolean, flip: () -> Unit) = DropdownM
     text = { Text(label) }, onClick = flip, leadingIcon = { Checkbox(checked = on, onCheckedChange = null) },
 )
 
-/** Botón sobre el dibujo. Con [text] lleva su nombre a la vista. */
+/** Botón sobre el dibujo. */
 @Composable
-private fun CanvasButton(icon: ImageVector, label: String, text: String? = null, onClick: () -> Unit) {
+private fun CanvasButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick, shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row(Modifier.heightIn(min = 46.dp).padding(horizontal = if (text != null) 14.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = if (text == null) label else null, modifier = Modifier.size(22.dp))
-            if (text != null) Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
-        }
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp)) }
     }
 }
 
+/** Cómo usar el dibujo; se quita y no vuelve a salir. */
 @Composable
 private fun FirstSteps(onDismiss: () -> Unit) {
-    Panel(Modifier.padding(vertical = 6.dp), padding = 14.dp) {
-        Text("Arrastra el dibujo para girarlo y toca una pieza para editarla.", style = MaterialTheme.typography.bodyMedium)
-        Text("Cuando te guste, abajo sigues con Tubos, Cortes y Armado.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Entendido") }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Arrastra el dibujo para girarlo. Toca una pieza para editarla.",
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 10.dp),
+        )
+        IconButton(onClick = onDismiss) { Icon(HIcons.Close, contentDescription = "Quitar este aviso", modifier = Modifier.size(18.dp)) }
     }
 }
 

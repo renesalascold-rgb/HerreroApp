@@ -142,7 +142,7 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SoftButton("Anterior", { go(-1) }, Modifier.heightIn(min = 52.dp), enabled = index > 0)
+            SoftButton("Anterior", { go(-1) }, enabled = index > 0)
             MainButton(
                 when {
                     finished && last -> "Mueble terminado"
@@ -201,7 +201,7 @@ private fun StepsEditor(steps: List<AssemblyStep>, onSave: (List<AssemblyStep>) 
                 },
                 Modifier.fillMaxWidth(), icon = HIcons.Plus,
             )
-            TextButton(onClick = { onReset(); onClose() }) { Text("Volver a los pasos automáticos") }
+            LinkButton("Volver a los pasos automáticos", { onReset(); onClose() }, icon = null)
         }
     }
 }

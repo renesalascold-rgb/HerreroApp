@@ -14,13 +14,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -55,9 +58,12 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,13 +79,21 @@ import kotlin.math.roundToInt
 /** Margen lateral de todas las pantallas. */
 val Edge = 20.dp
 
+/** Para filas que se deslizan dentro de una lista con margen: las deja llegar a las orillas de la pantalla. */
+fun Modifier.bleed(side: Dp = Edge) = layout { m, c ->
+    val e = side.roundToPx()
+    val w = c.maxWidth + 2 * e
+    val p = m.measure(c.copy(minWidth = w, maxWidth = w))
+    layout(c.maxWidth, p.height) { p.place(-e, 0) }
+}
+
 // ------------------------------------------------------------------ Encabezados
 
 /** Título grande de las pantallas principales. */
 @Composable
 fun ScreenTitle(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
-        modifier.fillMaxWidth().padding(start = Edge, end = 8.dp, top = 10.dp, bottom = 6.dp).heightIn(min = 48.dp),
+        modifier.fillMaxWidth().padding(start = Edge, end = 8.dp, top = 10.dp, bottom = 10.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f).semantics { heading() })
@@ -87,17 +101,21 @@ fun ScreenTitle(title: String, modifier: Modifier = Modifier, actions: @Composab
     }
 }
 
-/** Barra con flecha de regreso para pantallas de detalle. */
+/** Barra con flecha de regreso para pantallas de detalle. Sin [title] el nombre va en el contenido. */
 @Composable
 fun BackBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, onTitle: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(HIcons.Back, contentDescription = "Regresar") }
-        Text(
-            title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-                .then(if (onTitle != null) Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClickLabel = "Cambiar nombre", onClick = onTitle) else Modifier)
-                .padding(horizontal = 6.dp, vertical = 10.dp).semantics { heading() },
-        )
+        if (title.isEmpty()) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            Text(
+                title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+                    .then(if (onTitle != null) Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClickLabel = "Cambiar nombre", onClick = onTitle) else Modifier)
+                    .padding(horizontal = 6.dp, vertical = 10.dp).semantics { heading() },
+            )
+        }
         actions()
     }
 }
@@ -113,6 +131,39 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, action: (@Composab
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) = SectionLabel(text, modifier.padding(top = 14.dp))
+
+// ------------------------------------------------------------------ Barra de abajo
+
+class BarItem(val label: String, val icon: ImageVector, val selected: Boolean, val onClick: () -> Unit)
+
+/** Barra de navegación: lo elegido lleva detrás el amarillo del flexómetro, con las esquinas de la app. */
+@Composable
+fun BottomBar(items: List<BarItem>, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val taller = MaterialTheme.taller
+    Surface(modifier.fillMaxWidth(), color = cs.surfaceContainer) {
+        Row(
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 6.dp, vertical = 4.dp).selectableGroup(),
+        ) {
+            items.forEach { i ->
+                Column(
+                    Modifier.weight(1f).heightIn(min = 62.dp).clip(MaterialTheme.shapes.small)
+                        .selectable(i.selected, role = Role.Tab, onClick = i.onClick).padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        Modifier.width(54.dp).height(30.dp).clip(MaterialTheme.shapes.small).background(if (i.selected) taller.tape else Color.Transparent),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(i.icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = if (i.selected) taller.onTape else cs.onSurfaceVariant) }
+                    Text(
+                        i.label, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                        color = if (i.selected) cs.onSurface else cs.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+            }
+        }
+    }
+}
 
 // ------------------------------------------------------------------ Botones
 
@@ -130,7 +181,7 @@ fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 @Composable
 fun SoftButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
     Button(
-        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp), shape = MaterialTheme.shapes.small,
+        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 52.dp), shape = MaterialTheme.shapes.small,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface,
@@ -147,19 +198,31 @@ private fun ButtonLabel(text: String, icon: ImageVector?) {
     Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-/** Opción de una lista corta (filtros, dirección, material). */
+/** Enlace a otra parte: texto al ras del margen y una punta que dice hacia dónde va. */
 @Composable
-fun Chip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = HIcons.Next) {
+    Row(
+        modifier.clip(MaterialTheme.shapes.extraSmall).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge)
+        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.padding(start = 6.dp).size(14.dp))
+    }
+}
+
+/** Opción de una lista corta (filtros, dirección, material). Con [several] se pueden elegir varias. */
+@Composable
+fun Chip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, several: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     Row(
         modifier.heightIn(min = 44.dp).clip(MaterialTheme.shapes.small)
-            .background(if (selected) cs.primary else cs.surfaceContainer)
+            .background(if (selected) MaterialTheme.taller.pick else cs.surfaceContainer)
             .then(if (selected) Modifier else Modifier.border(1.dp, cs.outlineVariant, MaterialTheme.shapes.small))
-            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected, role = if (several) Role.Checkbox else Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val color = if (selected) cs.onPrimary else cs.onSurface
+        val color = if (selected) MaterialTheme.taller.onPick else cs.onSurface
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -180,11 +243,11 @@ fun <T> Switcher(options: List<T>, selected: T, text: (T) -> String, onSelect: (
             val on = o == selected
             Box(
                 (if (fill) Modifier.weight(1f) else Modifier).heightIn(min = 40.dp).clip(MaterialTheme.shapes.extraSmall)
-                    .background(if (on) cs.primary else Color.Transparent)
+                    .background(if (on) MaterialTheme.taller.pick else Color.Transparent)
                     .selectable(on, role = Role.Tab, onClick = { onSelect(o) })
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(text(o), style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimary else cs.onSurfaceVariant, maxLines = 1) }
+            ) { Text(text(o), style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.taller.onPick else cs.onSurfaceVariant, maxLines = 1) }
         }
     }
 }
@@ -380,20 +443,32 @@ fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedLabelColor = MaterialTheme.colorScheme.onSurface,
 )
 
-/** Campo de texto de una línea con su etiqueta. */
+/** Nombre del campo, siempre a la vista y encima de él. */
 @Composable
-fun TextInput(label: String, value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier, singleLine: Boolean = true) {
-    OutlinedTextField(
-        value = value, onValueChange = onValue, label = { Text(label) }, singleLine = singleLine,
-        shape = MaterialTheme.shapes.small, colors = fieldColors(), modifier = modifier.fillMaxWidth(),
-    )
+private fun FieldLabel(text: String) = Text(
+    text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp).clearAndSetSemantics {},
+)
+
+/** Campo de texto con su etiqueta. [placeholder] solo da un ejemplo. */
+@Composable
+fun TextInput(label: String, value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier, singleLine: Boolean = true, placeholder: String = "") {
+    Column(modifier.fillMaxWidth()) {
+        FieldLabel(label)
+        OutlinedTextField(
+            value = value, onValueChange = onValue, singleLine = singleLine,
+            placeholder = if (placeholder.isNotEmpty()) ({ Text(placeholder, maxLines = 1) }) else null,
+            shape = MaterialTheme.shapes.small, colors = fieldColors(), modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+        )
+    }
 }
 
 /**
  * Campo numérico que no pelea con lo que el usuario va escribiendo.
  * Con [suffix] = "mm" es una medida: [value] llega en mm, se muestra y se escribe
  * en la unidad elegida (cm por defecto) y [onValue] regresa mm.
- * Con [blankZero] un 0 se ve vacío (precios sin capturar).
+ * Con [blankZero] un 0 se ve vacío (precios sin capturar). Sin [label] a la vista, [description]
+ * es lo que lee el lector de pantalla.
  */
 @Composable
 fun NumberField(
@@ -405,6 +480,7 @@ fun NumberField(
     prefix: String = "",
     blankZero: Boolean = false,
     placeholder: String = "",
+    description: String = "",
 ) {
     val isLength = suffix == "mm"
     val u = Units.unit
@@ -415,23 +491,25 @@ fun NumberField(
         val p = parse(text)
         if (p == null || kotlin.math.abs(p - value) > 0.05) text = shown(value)
     }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { s ->
-            text = s
-            parse(s)?.let(onValue)
-        },
-        label = if (label.isNotEmpty()) ({ Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null,
-        prefix = if (prefix.isNotEmpty()) ({ Text(prefix) }) else null,
-        suffix = if (suffix.isNotEmpty()) ({ Text(if (isLength) u.suffix else suffix) }) else null,
-        placeholder = if (placeholder.isNotEmpty()) ({ Text(placeholder, maxLines = 1) }) else null,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        textStyle = MaterialTheme.typography.titleMedium,
-        shape = MaterialTheme.shapes.small,
-        colors = fieldColors(),
-        modifier = modifier,
-    )
+    Column(modifier) {
+        if (label.isNotEmpty()) FieldLabel(label)
+        OutlinedTextField(
+            value = text,
+            onValueChange = { s ->
+                text = s
+                parse(s)?.let(onValue)
+            },
+            prefix = if (prefix.isNotEmpty()) ({ Text("$prefix ") }) else null,
+            suffix = if (suffix.isNotEmpty()) ({ Text(if (isLength) u.suffix else suffix, maxLines = 1) }) else null,
+            placeholder = if (placeholder.isNotEmpty()) ({ Text(placeholder, maxLines = 1) }) else null,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            textStyle = MaterialTheme.typography.titleMedium,
+            shape = MaterialTheme.shapes.small,
+            colors = fieldColors(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = description.ifEmpty { label } },
+        )
+    }
 }
 
 /** El control que le toca a cada parámetro: flexómetro para medidas, contador para cantidades, barra para porcentajes. */

@@ -57,16 +57,21 @@ private fun Builder.vRing(name: String, x0: Double, y0: Double, z0: Double, w: D
  */
 private fun Builder.drawer(name: String, x0: Double, x1: Double, y0: Double, depth: Double, zb: Double, h: Double, out: Double, material: String = "MDF") {
     val w = x1 - x0
-    val fy = y0 - 18.0 - out
-    panel("$name: frente", material, x0 + 2, fy, zb + 3, w - 4, 18.0, h - 6)
+    // De tablero: frente de 18 mm y caja de 12 mm. De lámina doblada: frente cal 16 y caja cal 18
+    val metal = material == "Lámina"
+    val tf = if (metal) 1.5 else 18.0
+    val tb = if (metal) 1.2 else 12.0
+    val fy = y0 - tf - out
+    panel("$name: frente", material, x0 + 2, fy, zb + 3, w - 4, tf, h - 6)
     val bx0 = x0 + 15; val bw = w - 30
     val by0 = y0 - out
     val bd = depth - 20
     val bh = max(h - 40, 40.0)
-    panel("$name: fondo", material, bx0, by0, zb + 10, bw, bd, 12.0)
-    panel("$name: costado izq.", material, bx0, by0, zb + 22, 12.0, bd, bh - 12)
-    panel("$name: costado der.", material, bx0 + bw - 12, by0, zb + 22, 12.0, bd, bh - 12)
-    panel("$name: trasera", material, bx0 + 12, by0 + bd - 12, zb + 22, bw - 24, 12.0, bh - 12)
+    val zc = zb + 10
+    panel("$name: fondo", material, bx0, by0, zc, bw, bd, tb)
+    panel("$name: costado izq.", material, bx0, by0, zc + tb, tb, bd, bh - tb)
+    panel("$name: costado der.", material, bx0 + bw - tb, by0, zc + tb, tb, bd, bh - tb)
+    panel("$name: trasera", material, bx0 + tb, by0 + bd - tb, zc + tb, bw - 2 * tb, tb, bh - tb)
     hw(HardwareType.CORREDERA, "$name: corredera izq.", x0, y0, zb + 20, 15.0, depth, 45.0)
     hw(HardwareType.CORREDERA, "$name: corredera der.", x1 - 15, y0, zb + 20, 15.0, depth, 45.0)
     hw(HardwareType.JALADERA, "$name: jaladera", x0 + w / 2 - 64, fy - 25, zb + h / 2 - 10, 128.0, 25.0, 20.0)

@@ -187,7 +187,7 @@ internal fun PanelEditor(p: Panel, onChange: (Panel) -> Unit, onDuplicate: () ->
         val mask = p.edgeMask()
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1 to "Largo 1", 2 to "Largo 2", 4 to "Ancho 1", 8 to "Ancho 2").forEach { (bit, label) ->
-                Chip(label, mask and bit != 0, { onChange(p.copy(edges = mask xor bit)) })
+                Chip(label, mask and bit != 0, { onChange(p.copy(edges = mask xor bit)) }, several = true)
             }
         }
         TextInput("Nombre", p.name, { onChange(p.copy(name = it)) }, Modifier.padding(top = 16.dp))
@@ -287,11 +287,11 @@ internal fun AddBarDialog(profiles: List<Profile>, defaultProfile: Profile, coun
                     val on = axis == a
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(MaterialTheme.shapes.small)
-                            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .background(if (on) MaterialTheme.taller.pick else MaterialTheme.colorScheme.surfaceContainerHighest)
                             .selectable(on, role = Role.RadioButton) { axis = a }.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val fg = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                        val fg = if (on) MaterialTheme.taller.onPick else MaterialTheme.colorScheme.onSurface
                         Icon(directions.first { it.first == a }.third, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
                         Column(Modifier.padding(start = 12.dp)) {
                             Text(title, style = MaterialTheme.typography.titleSmall, color = fg)

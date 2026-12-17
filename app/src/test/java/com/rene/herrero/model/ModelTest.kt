@@ -393,3 +393,27 @@ class AssemblyTest {
         assertEquals(8, weldJoints(d) { profile(it) }.size)
     }
 }
+
+class CatalogoTest {
+    private fun profile(id: String) = ProfileCatalog.base.first { it.id == id }
+
+    /** Un peso absurdo delata un tablero con el grosor equivocado (cajones de lámina de 12 mm, por ejemplo). */
+    @Test
+    fun ningunMueblePesaUnaBarbaridad() {
+        val heavy = Templates.all.mapNotNull { t ->
+            val g = t.generate(t.defaults(), profile(t.defaultProfileId))
+            val kg = g.members.sumOf { it.weightKg(profile(it.profileId)) } + g.panels.sumOf { it.weightKg() }
+            if (kg > 160) "${t.name}: ${Math.round(kg)} kg" else null
+        }
+        assertTrue(heavy.joinToString(), heavy.isEmpty())
+    }
+
+    @Test
+    fun cajonesDeLaminaSonDeLamina() {
+        val t = Templates.byId("carro_herramientas")!!
+        val g = t.generate(t.defaults(), profile(t.defaultProfileId))
+        val sheet = g.panels.filter { it.material == "Lámina" }
+        assertTrue(sheet.isNotEmpty())
+        assertTrue(sheet.all { minOf(it.sx, it.sy, it.sz) <= 1.5 })
+    }
+}

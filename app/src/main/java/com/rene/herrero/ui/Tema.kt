@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.WindowCompat
 import com.rene.herrero.R
+import com.rene.herrero.export.PdfExporter
 
 /** Apariencia elegida en Ajustes. Claro es la de fábrica: se lee mejor en el patio o el taller. */
 enum class ThemeMode(val label: String) {
@@ -48,6 +49,7 @@ private val Ink = Color(0xFF16191C)
  *  - [spark] metal al rojo: solo para soldadura y avisos.
  *  - [tile] fondo de las fotos del catálogo (igual en claro y oscuro, porque las fotos lo traen).
  *  - [canvas] fondo de los dibujos.
+ *  - [pick] la opción elegida en filtros e interruptores: tinta en claro, papel en oscuro.
  */
 @Immutable
 class TallerColors(
@@ -62,6 +64,8 @@ class TallerColors(
     val spark: Color,
     val ok: Color,
     val okSoft: Color,
+    val pick: Color,
+    val onPick: Color,
 )
 
 private val TallerClaro = TallerColors(
@@ -69,6 +73,7 @@ private val TallerClaro = TallerColors(
     tape = Color(0xFFFFC629), tapeEdge = Color(0xFFDD9F00), onTape = Ink, tapeRed = Color(0xFFA3120B),
     tile = Color(0xFFE3E7E8), onTile = Ink, canvas = Color(0xFFE3E7E8),
     spark = Color(0xFFB93A0A), ok = Color(0xFF256D45), okSoft = Color(0xFFDCEFE2),
+    pick = Ink, onPick = Color.White,
 )
 
 private val TallerOscuro = TallerColors(
@@ -76,6 +81,7 @@ private val TallerOscuro = TallerColors(
     tape = Color(0xFFFFC629), tapeEdge = Color(0xFFDD9F00), onTape = Ink, tapeRed = Color(0xFFA3120B),
     tile = Color(0xFFE3E7E8), onTile = Ink, canvas = Color(0xFF22282C),
     spark = Color(0xFFFF8A4C), ok = Color(0xFF8FD3A6), okSoft = Color(0xFF1E3828),
+    pick = Color(0xFFE6EAEC), onPick = Ink,
 )
 
 val LocalTaller = staticCompositionLocalOf { TallerClaro }
@@ -218,12 +224,13 @@ fun HerreroTheme(mode: ThemeMode = ThemeMode.LIGHT, content: @Composable () -> U
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
     val context = LocalContext.current
-    // Los dibujos usan la misma letra que los títulos para las cotas
+    // Los dibujos y el PDF usan las mismas letras que la app
     remember(context) {
-        runCatching { ResourcesCompat.getFont(context, R.font.barlow_condensed_semibold) }.getOrNull()?.also {
-            PlanRenderer.typeface = it
-            TubeRenderer.typeface = it
-        }
+        fun font(id: Int) = runCatching { ResourcesCompat.getFont(context, id) }.getOrNull()
+        val condensed = font(R.font.barlow_condensed_semibold)
+        PlanRenderer.typeface = condensed
+        TubeRenderer.typeface = condensed
+        PdfExporter.useFonts(font(R.font.barlow_regular), font(R.font.barlow_semibold), condensed)
     }
     val view = LocalView.current
     val window = (view.context as? Activity)?.window

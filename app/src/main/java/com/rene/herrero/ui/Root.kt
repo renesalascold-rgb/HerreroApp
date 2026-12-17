@@ -7,14 +7,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemColors
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -42,16 +35,6 @@ private val tabs = listOf(
     Tab("guia", "Guía", HIcons.Mask, listOf("guia", "ajuste_soldadora")),
 )
 
-/** Colores de las barras de abajo: lo elegido lleva el amarillo del flexómetro. */
-@Composable
-fun barColors(): NavigationBarItemColors = NavigationBarItemDefaults.colors(
-    selectedIconColor = MaterialTheme.taller.onTape,
-    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-    indicatorColor = MaterialTheme.taller.tape,
-    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-)
-
 @Composable
 fun HerreroRoot(store: AppStore) {
     HerreroTheme(ThemeMode.from(store.settings.value.theme)) {
@@ -67,7 +50,8 @@ fun HerreroRoot(store: AppStore) {
             }
         }
         val entry by nav.currentBackStackEntryAsState()
-        val current = entry?.destination?.route.orEmpty()
+        // En el primer cuadro todavía no hay pantalla registrada: es la de inicio
+        val current = entry?.destination?.route ?: "proyectos"
         val editor = current.startsWith("editor")
         // Al ponerle medidas a un mueble o dentro de un proyecto, la barra de abajo es de esa pantalla
         val showBar = tabs.any { it.route == current } || current == "ajustes" || current == "ajuste_soldadora" || current.startsWith("guia/")
@@ -75,23 +59,17 @@ fun HerreroRoot(store: AppStore) {
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 if (showBar) {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-                        tabs.forEach { tab ->
-                            NavigationBarItem(
-                                colors = barColors(),
-                                selected = tab.prefixes.any { current.startsWith(it) },
-                                onClick = {
-                                    nav.navigate(tab.route) {
-                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(tab.icon, contentDescription = null) },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
-                            )
-                        }
-                    }
+                    BottomBar(
+                        tabs.map { tab ->
+                            BarItem(tab.label, tab.icon, selected = tab.prefixes.any { current.startsWith(it) }) {
+                                nav.navigate(tab.route) {
+                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
+                        },
+                    )
                 }
             },
         ) { padding ->
@@ -133,7 +111,6 @@ fun HerreroRoot(store: AppStore) {
                         onBack = { nav.popBackStack() },
                         onPrices = { nav.navigate("materiales") { launchSingleTop = true } },
                         onRealistic = { id -> nav.navigate("visor/$id") },
-                        onAr = { id -> nav.navigate("ar/$id") },
                     )
                 }
                 composable("materiales") { MaterialsScreen(store) }

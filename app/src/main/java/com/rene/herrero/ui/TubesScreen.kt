@@ -121,7 +121,7 @@ fun TubesTab(store: AppStore, design: Design, onPrices: () -> Unit) {
             }
             item(key = "legend") { Legend(report) { id -> selectedId = id } }
             item(key = "foot") {
-                TextButton(onClick = onPrices, modifier = Modifier.padding(top = 8.dp)) { Text("Cambiar largo del tubo o grosor del disco") }
+                LinkButton("Cambiar largo del tubo o grosor del disco", onPrices, Modifier.padding(top = 8.dp))
             }
         }
     }
@@ -256,7 +256,7 @@ private fun Legend(report: CutReport, onPick: (String) -> Unit) {
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                g.memberIds.firstOrNull()?.let { id -> TextButton(onClick = { onPick(id) }) { Text("Ver") } }
+                g.memberIds.firstOrNull()?.let { id -> LinkButton("Ver", { onPick(id) }, icon = null) }
             }
         }
         Spacer(Modifier.height(4.dp))

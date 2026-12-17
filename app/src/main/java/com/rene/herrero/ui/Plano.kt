@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,6 +48,7 @@ const val PHOTO_FRAME = 0.949f
 /**
  * Lienzo con el plano: en 3D se gira arrastrando, en 2D se desplaza; pellizcar hace zoom y tocar selecciona.
  * [resetKey] reinicia la cámara cuando cambia. [onTile] lo dibuja siempre claro y sin fondo, para ir sobre una foto.
+ * [inset] es el espacio que ocupan los botones encima del dibujo: el mueble se acomoda en lo que queda libre.
  */
 @Composable
 fun InteractivePlan(
@@ -65,7 +67,10 @@ fun InteractivePlan(
     onDoubleTap: (() -> Unit)? = null,
     options: RenderOptions = RenderOptions(),
     onTile: Boolean = false,
+    inset: PaddingValues = PaddingValues(),
+    onMoved: () -> Unit = {},
 ) {
+    val moved by rememberUpdatedState(onMoved)
     val density = LocalDensity.current.density
     val dark = MaterialTheme.taller.dark && !onTile
     val hits = remember { arrayOf<List<Hit>>(emptyList()) }
@@ -93,6 +98,7 @@ fun InteractivePlan(
             .then(if (onTile) Modifier else Modifier.background(MaterialTheme.taller.canvas).clipToBounds())
             .pointerInput(view, resetKey) {
                 detectTransformGestures { _, pan, zoom, _ ->
+                    moved()
                     val c = camera
                     camera = if (view == PlanView.ISO) {
                         c.copy(
@@ -129,9 +135,11 @@ fun InteractivePlan(
         val overlay = if (g != null || snaps != null) {
             Overlay(ghost = g, ghostAlpha = alpha, snaps = snaps, activeSnap = activeSnap, snapOut = snapScreen)
         } else null
+        val l = inset.calculateLeftPadding(layoutDirection).toPx(); val t = inset.calculateTopPadding().toPx()
+        val r = inset.calculateRightPadding(layoutDirection).toPx(); val bt = inset.calculateBottomPadding().toPx()
         drawIntoCanvas { c ->
             hits[0] = PlanRenderer.draw(
-                c.nativeCanvas, 0f, 0f, size.width, size.height, design, profileOf,
+                c.nativeCanvas, l, t, size.width - l - r, size.height - t - bt, design, profileOf,
                 view, camera, selectedId, PlanStyle.screen(density, dark), showDims = view != PlanView.ISO,
                 memberColors = memberColors, overlay = overlay, options = options,
             )

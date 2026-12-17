@@ -104,8 +104,8 @@ fun ProjectsScreen(
             }
 
             item(key = "ideas_title") {
-                SectionLabel("Ideas para hacer", Modifier.padding(start = Edge, end = 8.dp, top = 22.dp)) {
-                    TextButton(onClick = onTemplates) { Text("Ver las ${Templates.all.size}") }
+                SectionLabel("Ideas para hacer", Modifier.padding(start = Edge, end = Edge, top = 22.dp)) {
+                    LinkButton("Ver las ${Templates.all.size}", onTemplates)
                 }
             }
             item(key = "ideas") {

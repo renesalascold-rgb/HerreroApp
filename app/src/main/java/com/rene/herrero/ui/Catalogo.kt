@@ -43,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,7 +114,7 @@ fun TemplatesScreen(store: AppStore, startWithPhotos: Boolean = true, onPick: (S
                 )
             }
             item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.bleed().horizontalScroll(rememberScrollState()).padding(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     categories.forEach { c -> Chip(c, category == c, { category = c }) }
                 }
             }
@@ -186,16 +188,16 @@ fun TemplateConfigScreen(store: AppStore, templateId: String, onBack: () -> Unit
     fun change(key: String, v: Double) { values[key] = v; showPhoto = false }
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(t.name, onBack)
-        Box(Modifier.fillMaxWidth().fillMaxHeight(0.38f)) {
-            PhotoPlan(photo, preview, profileOf, showPhoto, Modifier.fillMaxSize(), description = t.name)
+        BackBar("", onBack) {
             if (photo != null) {
-                Switcher(listOf(true, false), showPhoto, { if (it) "Foto" else "Tu medida" }, { showPhoto = it }, Modifier.align(Alignment.BottomStart).padding(start = Edge, bottom = 12.dp))
+                Switcher(listOf(true, false), showPhoto, { if (it) "Foto" else "Tu medida" }, { showPhoto = it }, Modifier.padding(end = Edge - 4.dp))
             }
         }
+        PhotoPlan(photo, preview, profileOf, showPhoto, Modifier.fillMaxWidth().fillMaxHeight(0.38f), description = t.name)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Edge)) {
-            if (size != null) Text(Units.dims(size.sx, size.sy, size.sz), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 16.dp))
-            Text(t.description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+            Text(t.name, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 16.dp).semantics { heading() })
+            if (size != null) Text(Units.dims(size.sx, size.sy, size.sz), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 2.dp))
+            Text(t.description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
 
             SectionTitle("Tus medidas")
             t.params.forEach { p ->
@@ -214,8 +216,7 @@ fun TemplateConfigScreen(store: AppStore, templateId: String, onBack: () -> Unit
                 SectionTitle("Antes de empezar")
                 t.tips.forEach { Note(it, Modifier.padding(bottom = 8.dp)) }
             }
-            SectionTitle("Nombre")
-            TextInput("Nombre del proyecto", name, { name = it })
+            TextInput("Nombre del proyecto", name, { name = it }, Modifier.padding(top = 20.dp))
             Spacer(Modifier.height(24.dp))
         }
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {

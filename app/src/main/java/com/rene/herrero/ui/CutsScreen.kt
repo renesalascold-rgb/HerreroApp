@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +49,7 @@ import com.rene.herrero.model.OrderRow
 import com.rene.herrero.model.SheetGroup
 import com.rene.herrero.model.SheetLayout
 import com.rene.herrero.model.SheetPacker
+import com.rene.herrero.model.fmt
 import java.io.File
 
 /** Colores suaves para distinguir tableros en las hojas. */
@@ -139,7 +139,7 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: ()
                     SoftButton("Guardar", onSavePdf)
                 }
                 if (!report.hasPrices) {
-                    TextButton(onClick = onPrices, modifier = Modifier.padding(top = 4.dp)) { Text("Poner precios para ver el costo") }
+                    LinkButton("Poner precios para ver el costo", onPrices, Modifier.padding(top = 6.dp))
                 }
             }
         }
@@ -168,7 +168,7 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: ()
             }
         }
         item(key = "foot") {
-            TextButton(onClick = onPrices, modifier = Modifier.padding(top = 10.dp)) { Text("Cambiar precios, tamaño de hoja o disco") }
+            LinkButton("Cambiar precios, tamaño de hoja o disco", onPrices, Modifier.padding(top = 10.dp))
         }
     }
 }
@@ -179,9 +179,9 @@ private fun SheetSettings(store: AppStore) {
     val s = store.settings.value
     var open by remember { mutableStateOf(false) }
     Column(Modifier.padding(top = 22.dp)) {
-        SectionLabel("Cómo salen los tableros") { TextButton(onClick = { open = !open }) { Text(if (open) "Cerrar" else "Ajustar") } }
+        SectionLabel("Cómo salen los tableros") { LinkButton(if (open) "Cerrar" else "Ajustar", { open = !open }, icon = if (open) HIcons.Up else HIcons.Down) }
         Text(
-            "Hoja de ${Units.num(s.sheetLength)} × ${Units.len(s.sheetWidth)}. La sierra se come ${Units.len(s.saw)}. " +
+            "Hoja de ${Units.num(s.sheetLength)} × ${Units.len(s.sheetWidth)}. La sierra se come ${fmt(s.saw)} mm. " +
                 if (s.grain) "Se respeta la veta." else "Las piezas se pueden girar.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -190,7 +190,7 @@ private fun SheetSettings(store: AppStore) {
                 NumberField("Largo de hoja", s.sheetLength, { v -> if (v > 200) store.updateSettings { it.copy(sheetLength = v) } }, Modifier.weight(1f))
                 NumberField("Ancho de hoja", s.sheetWidth, { v -> if (v > 200) store.updateSettings { it.copy(sheetWidth = v) } }, Modifier.weight(1f))
             }
-            NumberField("Grosor de sierra", s.saw, { v -> if (v in 0.0..10.0) store.updateSettings { it.copy(saw = v) } }, Modifier.fillMaxWidth().padding(top = 4.dp))
+            GruesoDeCorte("Lo que se come la sierra", s.saw, { v -> store.updateSettings { it.copy(saw = v) } }, Modifier.padding(top = 4.dp))
             ToggleRow("Respetar la veta", s.grain, { on -> store.updateSettings { it.copy(grain = on) } }, help = "El largo de cada pieza va con el largo de la hoja.")
         }
     }
@@ -200,19 +200,19 @@ private fun SheetSettings(store: AppStore) {
 private fun SheetGroupView(g: SheetGroup, tagOf: Map<String, String>, grain: Boolean) {
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${g.material} de ${Units.len(g.thickness)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text("${g.material} de ${Units.thick(g.thickness)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text(count(g.sheets.size, "hoja"), style = MaterialTheme.typography.titleLarge)
         }
         g.sheets.forEachIndexed { i, sh ->
             Text(
                 (if (g.sheets.size > 1) "Hoja ${i + 1}: " else "") + "sobra ${Math.round(sh.wastePct)} %",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = if (i == 0) 0.dp else 12.dp, bottom = 8.dp),
             )
             SheetDrawing(sh, tagOf, grain)
         }
         if (g.oversize.isNotEmpty()) {
             Note(
-                "No caben en una hoja: ${g.oversize.joinToString { it.name + " (" + Units.dims(it.length, it.width, it.thickness) + ")" }}. Pídelas a la medida o hazlas en dos partes.",
+                "No caben en una hoja: ${g.oversize.joinToString { it.name + " (" + Units.board(it.length, it.width, it.thickness) + ")" }}. Pídelas a la medida o hazlas en dos partes.",
                 Modifier.padding(top = 8.dp), NoteKind.WARNING,
             )
         }
@@ -295,7 +295,7 @@ private fun OrderRowView(r: OrderRow, done: Boolean, onClick: () -> Unit) {
         LetterBadge(r.tag, if (done) MaterialTheme.taller.okSoft else tagColor, Modifier.size(42.dp), icon = if (done) HIcons.Check else null)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp).alpha(if (done) 0.6f else 1f)) {
             Text(
-                if (r.isMetal) "${r.qty} de ${Units.len(r.length)}" else "${r.qty} de ${Units.dims(r.length, r.width, r.thickness)}",
+                if (r.isMetal) "${r.qty} de ${Units.len(r.length)}" else "${r.qty} de ${Units.board(r.length, r.width, r.thickness)}",
                 style = MaterialTheme.typography.titleLarge, textDecoration = deco,
             )
             Text(

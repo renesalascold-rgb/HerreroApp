@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -54,6 +56,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +65,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.rene.herrero.model.fmt
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -130,14 +134,19 @@ fun Flexometro(
     Column(modifier.padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text(
-                Units.len(value),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClickLabel = "Escribir $label") { typing = true }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+            Row(
+                Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClickLabel = "Escribir $label", role = Role.Button) { typing = true }
+                    .heightIn(min = 44.dp).padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(Units.len(value, unit), style = MaterialTheme.typography.headlineSmall)
+                Icon(
+                    HIcons.Pencil, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp).size(16.dp),
+                )
+            }
         }
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             TapeButton(HIcons.Minus, "Menos, $label", value > min + 1e-6) { onValue((value - scale.fine).coerceIn(min, max)) }
             Tape(label, value, min, max, scale, unit, onValue, Modifier.weight(1f))
             TapeButton(HIcons.Plus, "Más, $label", value < max - 1e-6) { onValue((value + scale.fine).coerceIn(min, max)) }
@@ -150,7 +159,7 @@ fun Flexometro(
         }
     }
 
-    if (typing) WriteLengthDialog(label, value, min, max, onDismiss = { typing = false }) { onValue(it); typing = false }
+    if (typing) WriteLengthDialog(label, value, min, max, unit, onDismiss = { typing = false }) { onValue(it); typing = false }
 }
 
 @Composable
@@ -216,7 +225,7 @@ private fun Tape(
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
 
     Canvas(
-        modifier.height(52.dp)
+        modifier.height(52.dp).clipToBounds()
             .draggable(
                 drag, Orientation.Horizontal,
                 onDragStarted = { moving = true; pos.stop() },
@@ -228,7 +237,7 @@ private fun Tape(
             )
             .semantics {
                 contentDescription = label
-                stateDescription = Units.len(value)
+                stateDescription = Units.len(value, unit)
                 progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), min.toFloat()..max.toFloat())
                 setProgress { v -> onValue(snapStep(v.toDouble(), scale.fine, min, max)); true }
             },
@@ -284,10 +293,14 @@ private fun Tape(
             drawCircle(Color(0xFF8A949B), 2.2f * u, Offset(zero + 8f * u, h * 0.82f))
             drawCircle(Color(0xFF8A949B), 2.2f * u, Offset(zero + 18f * u, h * 0.82f))
         }
-        // Marca fija
-        drawRect(taller.onTape, Offset(mid - 1.25f * u, 0f), Size(2.5f * u, h))
+        // Marca fija: arriba sobre las rayas y abajo, para no tapar el número que se está leyendo
+        drawRect(taller.onTape, Offset(mid - 1.25f * u, 0f), Size(2.5f * u, 20f * u))
         drawPath(
             Path().apply { moveTo(mid - 8f * u, 0f); lineTo(mid + 8f * u, 0f); lineTo(mid, 10f * u); close() },
+            taller.onTape,
+        )
+        drawPath(
+            Path().apply { moveTo(mid - 6f * u, h); lineTo(mid + 6f * u, h); lineTo(mid, h - 7f * u); close() },
             taller.onTape,
         )
     }
@@ -295,10 +308,10 @@ private fun Tape(
 
 /** Escribir la medida exacta, con aviso si se sale del rango. */
 @Composable
-private fun WriteLengthDialog(label: String, value: Double, min: Double, max: Double, onDismiss: () -> Unit, onDone: (Double) -> Unit) {
-    var text by remember { mutableStateOf(Units.editText(value)) }
+private fun WriteLengthDialog(label: String, value: Double, min: Double, max: Double, unit: LengthUnit, onDismiss: () -> Unit, onDone: (Double) -> Unit) {
+    var text by remember { mutableStateOf(Units.editText(value, unit)) }
     val focus = remember { FocusRequester() }
-    val mm = text.replace(',', '.').trim().toDoubleOrNull()?.let { Units.toMm(it) }
+    val mm = text.replace(',', '.').trim().toDoubleOrNull()?.let { Units.toMm(it, unit) }
     val ok = mm != null && mm >= min - 0.05 && mm <= max + 0.05
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     AlertDialog(
@@ -308,10 +321,10 @@ private fun WriteLengthDialog(label: String, value: Double, min: Double, max: Do
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                suffix = { Text(Units.unit.suffix) },
+                suffix = { Text(unit.suffix) },
                 singleLine = true,
                 isError = text.isNotBlank() && !ok,
-                supportingText = { Text("De ${Units.num(min)} a ${Units.len(max)}") },
+                supportingText = { Text("De ${Units.num(min, unit)} a ${Units.len(max, unit)}") },
                 textStyle = MaterialTheme.typography.headlineSmall,
                 shape = MaterialTheme.shapes.small,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
@@ -326,25 +339,34 @@ private fun WriteLengthDialog(label: String, value: Double, min: Double, max: Do
 
 /** Cantidad entera: cajones, niveles, travesaños. */
 @Composable
-fun Contador(label: String, value: Int, min: Int, max: Int, onValue: (Int) -> Unit, modifier: Modifier = Modifier, help: String = "") {
-    Column(modifier.padding(vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(label, style = MaterialTheme.typography.titleSmall)
-                if (help.isNotEmpty()) Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Row(
-                Modifier.clip(MaterialTheme.shapes.small)
-                    .semantics(mergeDescendants = false) { stateDescription = "$value" },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TapeButton(HIcons.Minus, "Menos, $label", value > min) { onValue(value - 1) }
-                Box(
-                    Modifier.width(56.dp).height(52.dp).background(MaterialTheme.taller.tape),
-                    contentAlignment = Alignment.Center,
-                ) { Text("$value", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.taller.onTape) }
-                TapeButton(HIcons.Plus, "Más, $label", value < max) { onValue(value + 1) }
-            }
+fun Contador(label: String, value: Int, min: Int, max: Int, onValue: (Int) -> Unit, modifier: Modifier = Modifier, help: String = "") =
+    Escalon(label, "$value", value > min, value < max, { onValue(value - 1) }, { onValue(value + 1) }, modifier, help)
+
+/** Lo que se come el disco o la sierra: de medio en medio milímetro. */
+@Composable
+fun GruesoDeCorte(label: String, mm: Double, onValue: (Double) -> Unit, modifier: Modifier = Modifier, help: String = "") {
+    fun to(v: Double) = onValue(snapStep(v, 0.5, 0.0, 10.0))
+    Escalon(label, "${fmt(mm)} mm", mm > 0.0, mm < 10.0, { to(mm - 0.5) }, { to(mm + 0.5) }, modifier, help)
+}
+
+/** Valor entre dos botones, − y +. */
+@Composable
+private fun Escalon(
+    label: String, text: String, canLess: Boolean, canMore: Boolean, onLess: () -> Unit, onMore: () -> Unit,
+    modifier: Modifier, help: String,
+) {
+    Row(modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            if (help.isNotEmpty()) Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(Modifier.clip(MaterialTheme.shapes.small), verticalAlignment = Alignment.CenterVertically) {
+            TapeButton(HIcons.Minus, "Menos, $label", canLess, onLess)
+            Box(
+                Modifier.widthIn(min = 56.dp).height(52.dp).background(MaterialTheme.taller.tape).padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(text, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.taller.onTape, maxLines = 1) }
+            TapeButton(HIcons.Plus, "Más, $label", canMore, onMore)
         }
     }
 }

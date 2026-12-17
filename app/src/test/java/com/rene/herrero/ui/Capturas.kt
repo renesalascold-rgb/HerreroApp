@@ -1,5 +1,8 @@
 package com.rene.herrero.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,13 +25,19 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import com.android.resources.Density
 import com.rene.herrero.data.AppStore
+import com.rene.herrero.export.Paper
+import com.rene.herrero.export.PdfExporter
 import com.rene.herrero.model.Design
 import com.rene.herrero.model.ProfileCatalog
 import com.rene.herrero.model.Templates
+import com.rene.herrero.model.weightKg
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -98,7 +107,7 @@ class Capturas {
     @Test fun catalogo() = shot("02_catalogo") { TemplatesScreen(store) {} }
     @Test fun catalogoPlano() = shot("02_catalogo_plano") { TemplatesScreen(store, startWithPhotos = false) {} }
     @Test fun catalogoOscuro() = shot("02_catalogo_oscuro", ThemeMode.DARK) { TemplatesScreen(store) {} }
-    @Test fun catalogoTodo() { tall(15000); shot("02_catalogo_todo") { TemplatesScreen(store) {} } }
+    @Test fun catalogoMitad() { tall(7200); shot("02_catalogo_mitad") { TemplatesScreen(store) {} } }
     @Test fun configurarFoto() = shot("03_configurar_foto") { TemplateConfigScreen(store, "mesa_c", {}, {}) }
     @Test fun configurar() = shot("03_configurar_medidas") { TemplateConfigScreen(store, "carro_herramientas", {}, {}, startWithPhoto = false) }
     @Test fun configurarTodo() { tall(); shot("03_configurar_todo") { TemplateConfigScreen(store, "carro_herramientas", {}, {}) } }
@@ -107,12 +116,28 @@ class Capturas {
     @Test fun editorPlanoOscuro() = shot("04_editor_plano_oscuro", ThemeMode.DARK) { EditorScreen(store, "d0", {}, {}) }
     @Test fun editorChico() { small(); shot("04_editor_chico") { EditorScreen(store, "d0", {}, {}) } }
     @Test fun editorPieza() { tall(4200); shot("04_editor_pieza") { EditorScreen(store, "d0", {}, {}, initialPiece = "m1") } }
+    @Test fun editorPiezas() = shot("04_editor_piezas") { EditorScreen(store, "d1", {}, {}, initialParts = true) }
+    @Test fun editorVacio() { store.save(Design("vacio", "Proyecto en blanco")); shot("04_editor_vacio") { EditorScreen(store, "vacio", {}, {}) } }
     @Test fun editorTubos() = shot("05_editor_tubos") { EditorScreen(store, "d0", {}, {}, initialTab = 1) }
     @Test fun editorTubosOscuro() = shot("05_editor_tubos_oscuro", ThemeMode.DARK) { EditorScreen(store, "d0", {}, {}, initialTab = 1) }
     @Test fun editorCortes() { working(); shot("06_editor_cortes") { EditorScreen(store, "d9", {}, {}, initialTab = 2) } }
     @Test fun editorCortesTodo() { working(); tall(); shot("06_editor_cortes_todo") { EditorScreen(store, "d9", {}, {}, initialTab = 2) } }
     @Test fun editorArmado() { working(); shot("07_editor_armado") { EditorScreen(store, "d9", {}, {}, initialTab = 3) } }
     @Test fun editorArmadoInicio() = shot("07_editor_armado_inicio") { EditorScreen(store, "d1", {}, {}, initialTab = 3) }
+    @Test fun editorPasoSoldar() {
+        val d = store.design("d0")!!
+        val steps = com.rene.herrero.model.AssemblyPlanner.stepsFor(d) { store.profile(it) }
+        val k = steps.indexOfFirst { it.kind == com.rene.herrero.model.StepKind.SOLDAR }
+        store.save(d.copy(id = "d8", stepsDone = steps.take(k).map { it.id }.toSet()))
+        shot("07_editor_armado_soldar") { EditorScreen(store, "d8", {}, {}, initialTab = 3) }
+    }
+    @Test fun editorNotas() = shot("07_editor_notas") { EditorScreen(store, "d0", {}, {}, initialTab = 4) }
+    @Test fun editorTerminado() {
+        val d = store.design("d0")!!
+        val steps = com.rene.herrero.model.AssemblyPlanner.stepsFor(d) { store.profile(it) }
+        store.save(d.copy(id = "d7", stepsDone = steps.map { it.id }.toSet()))
+        shot("07_editor_armado_fin") { EditorScreen(store, "d7", {}, {}, initialTab = 3) }
+    }
     @Test fun guia() = shot("08_guia") { GuideScreen({}, {}) }
     @Test fun guiaTema() { tall(7000); shot("08_guia_tema") { GuideDetailScreen("procesos") {} } }
     @Test fun guiaAsistente() { tall(3600); shot("08_guia_asistente") { AssistantScreen {} } }
@@ -122,7 +147,41 @@ class Capturas {
     @Test fun materialesTableros() = shot("10_materiales_tableros") { MaterialsScreen(store, initialTab = 1) }
     @Test fun materialesCorte() = shot("10_materiales_corte") { MaterialsScreen(store, initialTab = 2) }
 
-    /** Todos los diseños en isométrico, de 6 en 6, para revisar ruedas y geometría. */
+    /** Las hojas del PDF, dibujadas en imágenes. */
+    private fun sheets(d: Design): List<Bitmap> {
+        val out = mutableListOf<Bitmap>()
+        PdfExporter.draw(
+            object : Paper {
+                override fun next(): AndroidCanvas {
+                    val b = Bitmap.createBitmap((PdfExporter.W * 2).toInt(), (PdfExporter.H * 2).toInt(), Bitmap.Config.ARGB_8888)
+                    out += b
+                    return AndroidCanvas(b).apply { drawColor(0xFFFFFFFF.toInt()); scale(2f, 2f) }
+                }
+                override fun done() {}
+            },
+            d, store,
+        )
+        return out
+    }
+
+    private fun pdf(name: String, d: Design) {
+        // El tema carga las letras del PDF: se dibuja una vez antes de pedir las hojas
+        var pages = emptyList<Bitmap>()
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_6.copy(screenWidth = 1600, screenHeight = 3720, density = Density.XHIGH))
+        shot("pdf_calentar") { pages = sheets(d) }
+        pages.chunked(3).forEachIndexed { i, three ->
+            shot("40_pdf_${name}_${i + 1}") {
+                Column(Modifier.fillMaxSize().background(Color(0xFF777777))) {
+                    three.forEach { Image(it.asImageBitmap(), null, Modifier.padding(4.dp)) }
+                }
+            }
+        }
+    }
+
+    @Test fun pdfMesa() = pdf("mesa", working().copy(notes = "Pintar de negro mate. Entregar el sábado en la colonia Roma.\nFalta confirmar el color de la madera."))
+    @Test fun pdfCarro() = pdf("carro", store.design("d1")!!)
+
+    /** Todos los diseños en isométrico, de 6 en 6, para revisar ruedas, geometría y peso. */
     @Test fun disenos() {
         val all = Templates.all
         all.chunked(6).forEachIndexed { page, chunk ->
@@ -134,7 +193,8 @@ class Capturas {
                                 val d = fromTemplate(t.id, t.id)
                                 Column(Modifier.width(200.dp)) {
                                     InteractivePlan(d, { store.profile(it) }, PlanView.ISO, null, {}, Modifier.width(200.dp).height(230.dp))
-                                    Text(t.name, style = MaterialTheme.typography.labelMedium)
+                                    val kilos = d.members.sumOf { it.weightKg(store.profile(it.profileId)) } + d.panels.sumOf { it.weightKg() }
+                                    Text("${t.name}, ${kg(kilos)}", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
