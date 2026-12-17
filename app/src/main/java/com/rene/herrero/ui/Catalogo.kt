@@ -220,7 +220,7 @@ fun TemplateConfigScreen(store: AppStore, templateId: String, onBack: () -> Unit
             Spacer(Modifier.height(24.dp))
         }
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-            Row(Modifier.fillMaxWidth().padding(start = Edge, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("${count(tubes, "tubo")} de ${meters(settings.stock)}", style = MaterialTheme.typography.titleLarge)
                     Text("${kg(kilos)} en total", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

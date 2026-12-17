@@ -1,5 +1,6 @@
 package com.rene.herrero.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +54,8 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
         EmptyState("Todavía no hay qué armar", "Agrega piezas en Plano y aquí sale el paso a paso para soldarlas.")
         return
     }
-    var index by remember(design.id) { mutableIntStateOf(steps.indexOfFirst { it.id !in design.stepsDone }.let { if (it < 0) 0 else it }) }
+    // Abre en el primer paso que falta; si ya no falta ninguno, en el último
+    var index by remember(design.id) { mutableIntStateOf(steps.indexOfFirst { it.id !in design.stepsDone }.let { if (it < 0) steps.size - 1 else it }) }
     if (index >= steps.size) index = steps.size - 1
     var editing by remember { mutableStateOf(false) }
     val step = steps[index]
@@ -143,19 +145,29 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SoftButton("Anterior", { go(-1) }, enabled = index > 0)
-            MainButton(
-                when {
-                    finished && last -> "Mueble terminado"
-                    finished -> "Siguiente paso"
-                    last -> "Terminar mueble"
-                    else -> "Hecho, siguiente"
-                },
-                onClick = {
-                    if (!finished) update(design.copy(stepsDone = design.stepsDone + step.id))
-                    go(1)
-                },
-                modifier = Modifier.weight(1f), icon = if (finished) null else HIcons.Check, enabled = !(finished && last),
-            )
+            if (finished && last) {
+                val missing = steps.indexOfFirst { it.id !in design.stepsDone }
+                if (missing < 0) {
+                    Row(
+                        Modifier.weight(1f).height(52.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.taller.okSoft).padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(HIcons.Check, contentDescription = null, tint = MaterialTheme.taller.ok, modifier = Modifier.size(20.dp))
+                        Text("Mueble terminado", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.taller.ok, modifier = Modifier.padding(start = 8.dp))
+                    }
+                } else {
+                    MainButton("Ir al paso ${missing + 1}, que falta", { index = missing }, Modifier.weight(1f))
+                }
+            } else {
+                MainButton(
+                    if (finished) "Siguiente paso" else if (last) "Terminar mueble" else "Hecho, siguiente",
+                    onClick = {
+                        if (!finished) update(design.copy(stepsDone = design.stepsDone + step.id))
+                        go(1)
+                    },
+                    modifier = Modifier.weight(1f), icon = if (finished) null else HIcons.Check,
+                )
+            }
         }
     }
 }

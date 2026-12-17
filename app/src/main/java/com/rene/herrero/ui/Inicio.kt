@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rene.herrero.R
@@ -64,7 +63,6 @@ fun ProjectsScreen(
     onTemplate: (String) -> Unit,
     onSettings: () -> Unit,
 ) {
-    var askNew by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Design?>(null) }
     val profileOf = { id: String -> store.profile(id) }
     fun newBlank() {
@@ -74,7 +72,7 @@ fun ProjectsScreen(
     fun duplicate(d: Design) = store.save(d.copy(id = newId("d"), name = d.name + " (copia)"))
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 104.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
             item(key = "title") {
                 ScreenTitle("HerreroApp") {
                     IconButton(onClick = onSettings) { Icon(HIcons.Sliders, contentDescription = "Ajustes y actualizaciones") }
@@ -104,12 +102,13 @@ fun ProjectsScreen(
             }
 
             item(key = "ideas_title") {
-                SectionLabel("Ideas para hacer", Modifier.padding(start = Edge, end = Edge, top = 22.dp)) {
-                    LinkButton("Ver las ${Templates.all.size}", onTemplates)
+                SectionLabel(if (last == null) "Ideas para hacer" else "Empieza otro mueble", Modifier.padding(start = Edge, end = Edge, top = 22.dp)) {
+                    LinkButton("Ver los ${Templates.all.size}", onTemplates)
                 }
             }
             item(key = "ideas") {
                 LazyRow(contentPadding = PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (last != null) item(key = "blank") { BlankTile { newBlank() } }
                     items(ideas.mapNotNull { Templates.byId(it) }, key = { it.id }) { t -> IdeaTile(t) { onTemplate(t.id) } }
                 }
             }
@@ -122,32 +121,8 @@ fun ProjectsScreen(
                 }
             }
         }
-        if (store.designs.isNotEmpty()) {
-            ExtendedFloatingActionButton(
-                onClick = { askNew = true },
-                icon = { Icon(HIcons.Plus, contentDescription = null) },
-                text = { Text("Nuevo mueble", style = MaterialTheme.typography.labelLarge) },
-                containerColor = MaterialTheme.taller.tape, contentColor = MaterialTheme.taller.onTape,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(Edge),
-            )
-        }
     }
 
-    if (askNew) {
-        AlertDialog(
-            onDismissRequest = { askNew = false },
-            title = { Text("Nuevo mueble", style = MaterialTheme.typography.headlineSmall) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StartOption(HIcons.Chair, "Desde el catálogo", "Eliges un mueble y le pones tus medidas.") { askNew = false; onTemplates() }
-                    StartOption(HIcons.Square, "En blanco", "Armas la estructura barra por barra.") { askNew = false; newBlank() }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { askNew = false }) { Text("Cancelar") } },
-        )
-    }
     toDelete?.let { d ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
@@ -177,17 +152,15 @@ private fun Welcome(onTemplates: () -> Unit, onBlank: () -> Unit) {
     }
 }
 
+/** Empezar sin plantilla, junto a las fotos del catálogo. */
 @Composable
-private fun StartOption(icon: ImageVector, title: String, text: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+private fun BlankTile(onClick: () -> Unit) {
+    Column(Modifier.width(112.dp).clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onClick)) {
+        Box(
+            Modifier.fillMaxWidth().height(156.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.taller.tape),
+            contentAlignment = Alignment.Center,
+        ) { Icon(HIcons.Plus, contentDescription = null, tint = MaterialTheme.taller.onTape, modifier = Modifier.size(34.dp)) }
+        Text("En blanco", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
     }
 }
 

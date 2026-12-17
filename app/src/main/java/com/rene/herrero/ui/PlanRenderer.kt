@@ -240,7 +240,7 @@ object PlanRenderer {
             textPaint.color = style.dim
             textPaint.textSize = 14 * style.unit
             textPaint.textAlign = Paint.Align.CENTER
-            c.drawText("Sin piezas todavía: agrega una barra", left + width / 2, top + height / 2, textPaint)
+            c.drawText("Aquí se va a ver tu mueble", left + width / 2, top + height / 2, textPaint)
             textPaint.textAlign = Paint.Align.LEFT
             return emptyList()
         }
@@ -314,8 +314,9 @@ object PlanRenderer {
         val c0 = cos(HOME.yaw.toDouble()); val s0 = -sin(HOME.yaw.toDouble())
         val projW = (b.sx * c0 + b.sy * s0).coerceAtLeast(1.0)
         val projH = (b.sz * cos(HOME.pitch.toDouble()) + (b.sx * s0 + b.sy * c0) * sin(HOME.pitch.toDouble())).coerceAtLeast(1.0)
-        val margin = if (opts.dims3d && !opts.tight) 0.15 else 0.09
-        val fit = min(w * (1 - 2 * margin) / projW, h * (1 - 2 * margin) / projH)
+        // Con cotas hace falta más aire a los lados (la altura) que arriba y abajo
+        val dims = opts.dims3d && !opts.tight
+        val fit = min(w * (1 - 2 * (if (dims) 0.15 else 0.09)) / projW, h * (1 - 2 * (if (dims) 0.115 else 0.09)) / projH)
         val scale = min(fit, min(w, h) * 1.25 / diag) * cam.zoom
         val ox = left + w / 2 + cam.panX
         val oy = top + h / 2 + cam.panY

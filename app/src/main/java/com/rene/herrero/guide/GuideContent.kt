@@ -178,7 +178,7 @@ object GuideContent {
                     listOf(
                         "Tronzadora (cortadora de disco) para cortes rectos y repetibles; esmeriladora de 4½\" con disco delgado de 1 mm para cortes rápidos.",
                         "Marca con escuadra y punzón o marcador de punta fina. Corta del lado de afuera de la línea.",
-                        "El disco se come material (2–3 mm). La app lo descuenta en la lista de cortes con el \"grosor de disco\".",
+                        "El disco se come material (2–3 mm). La app ya lo descuenta; puedes cambiarlo en Materiales, Corte.",
                         "Corta todas las piezas iguales juntas o con un tope para que salgan idénticas.",
                         "Quita la rebaba de cada corte con lima o disco flap: si no, la pieza no asienta a escuadra.",
                     )

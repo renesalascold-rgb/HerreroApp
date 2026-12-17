@@ -216,6 +216,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
     fun edit(d: Design) = update(d, true)
 
     val placing = ghost != null
+    val empty = design.members.isEmpty() && design.panels.isEmpty() && design.hardware.isEmpty()
     val snapPoints = remember(design, placing) { if (placing) Snapping.points(design, profileOf) else emptyList() }
     fun snapTo(i: Int, cycle: Boolean) {
         val gm = ghost ?: return
@@ -284,11 +285,11 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                     dims3d = showDims3d && view == PlanView.ISO && !placing,
                     seeThrough = seeThrough,
                 ),
-                inset = PaddingValues(start = 4.dp, top = 44.dp, end = 54.dp),
+                inset = if (empty && !placing) PaddingValues() else PaddingValues(start = 4.dp, top = 44.dp, end = 54.dp),
                 onMoved = { moved = true },
             )
-            Switcher(PlanView.values().toList(), view, { if (it == PlanView.ISO) "3D" else it.label }, { view = it }, Modifier.align(Alignment.TopStart).padding(12.dp))
-            Column(Modifier.align(Alignment.TopEnd).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!empty || placing) Switcher(PlanView.values().toList(), view, { if (it == PlanView.ISO) "3D" else it.label }, { view = it }, Modifier.align(Alignment.TopStart).padding(12.dp))
+            if (!empty || placing) Column(Modifier.align(Alignment.TopEnd).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box {
                     CanvasButton(HIcons.Layers, "Qué se ve en el dibujo") { layersMenu = true }
                     DropdownMenu(expanded = layersMenu, onDismissRequest = { layersMenu = false }) {
@@ -313,7 +314,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
         }
 
         // ---- Panel de abajo: colocar, editar una pieza, medidas o lista de piezas
-        if (!placing && !editing) {
+        if (!placing && !editing && !empty) {
             Row(Modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (template != null) {
                     val parts = design.members.size + design.panels.size + design.hardware.size
@@ -400,6 +401,7 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                         onClose = { selectedId = null },
                     )
                 }
+                empty -> item(key = "empty") { FirstPiece(onBar = { showAdd = true }, onBoard = { addPanel() }) }
                 else -> {
                     if (!settings.tipsSeen) {
                         item(key = "tips") { FirstSteps { store.updateSettings { it.copy(tipsSeen = true) } } }
@@ -409,14 +411,6 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
                             Measures(template, design, store, onPreview = preview, onApply = { d -> update(d, true) })
                         }
                     } else {
-                        if (design.members.isEmpty() && design.panels.isEmpty()) {
-                            item(key = "empty") {
-                                Text(
-                                    "Toca Agregar para poner la primera barra. Luego pegas las demás en sus puntas.",
-                                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp),
-                                )
-                            }
-                        }
                         items(design.members, key = { it.id }) { m ->
                             PieceRow(
                                 badge = { LetterBadge(report.groupOf[m.id]?.label ?: "", Color(colors[m.id] ?: 0xFFA3AEB8.toInt())) },
@@ -490,6 +484,21 @@ private fun CanvasButton(icon: ImageVector, label: String, onClick: () -> Unit) 
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp)) }
+    }
+}
+
+/** Proyecto en blanco: por dónde empezar. */
+@Composable
+private fun FirstPiece(onBar: () -> Unit, onBoard: () -> Unit) {
+    Column(Modifier.padding(top = 18.dp)) {
+        Text("Empieza con una barra", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Di hacia dónde va y cuánto mide. Las demás se pegan en sus puntas.",
+            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp),
+        )
+        MainButton("Agregar la primera barra", onBar, Modifier.fillMaxWidth(), icon = HIcons.Plus)
+        Spacer(Modifier.height(10.dp))
+        SoftButton("Empezar por la cubierta", onBoard, Modifier.fillMaxWidth())
     }
 }
 

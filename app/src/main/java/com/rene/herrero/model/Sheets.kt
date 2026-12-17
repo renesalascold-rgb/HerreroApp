@@ -20,6 +20,9 @@ object Densities {
 /** Peso de una barra (kg). */
 fun Member.weightKg(p: Profile): Double = length / 1000.0 * p.kgPerM
 
+/** Solo la madera y el triplay tienen veta que respetar al cortar. */
+fun hasGrain(material: String): Boolean = material == "Madera" || material == "Triplay"
+
 /** Peso de un tablero (kg). */
 fun Panel.weightKg(densities: Map<String, Double> = emptyMap()): Double =
     sx * sy * sz / 1e9 * Densities.of(material, densities)
@@ -144,7 +147,7 @@ object SheetPacker {
             }
             .groupBy { it.material to Math.round(it.thickness * 10) / 10.0 }
             .map { (k, ps) ->
-                val (sheets, over) = pack(ps, sheetLength, sheetWidth, kerf, grain)
+                val (sheets, over) = pack(ps, sheetLength, sheetWidth, kerf, grain && hasGrain(k.first))
                 SheetGroup(k.first, k.second, sheets, over)
             }
             .sortedWith(compareBy({ it.material }, { it.thickness }))

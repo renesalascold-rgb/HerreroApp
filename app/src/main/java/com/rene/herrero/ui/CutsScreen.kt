@@ -50,6 +50,7 @@ import com.rene.herrero.model.SheetGroup
 import com.rene.herrero.model.SheetLayout
 import com.rene.herrero.model.SheetPacker
 import com.rene.herrero.model.fmt
+import com.rene.herrero.model.hasGrain
 import java.io.File
 
 /** Colores suaves para distinguir tableros en las hojas. */
@@ -147,7 +148,7 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: ()
         if (sheets.isNotEmpty()) {
             item(key = "sheets_hdr") { SheetSettings(store) }
             sheets.forEach { g ->
-                item(key = "sg_${g.material}_${g.thickness}") { SheetGroupView(g, order.tagOfPanel, settings.grain) }
+                item(key = "sg_${g.material}_${g.thickness}") { SheetGroupView(g, order.tagOfPanel, settings.grain && hasGrain(g.material)) }
             }
         }
 
@@ -182,7 +183,7 @@ private fun SheetSettings(store: AppStore) {
         SectionLabel("Cómo salen los tableros") { LinkButton(if (open) "Cerrar" else "Ajustar", { open = !open }, icon = if (open) HIcons.Up else HIcons.Down) }
         Text(
             "Hoja de ${Units.num(s.sheetLength)} × ${Units.len(s.sheetWidth)}. La sierra se come ${fmt(s.saw)} mm. " +
-                if (s.grain) "Se respeta la veta." else "Las piezas se pueden girar.",
+                if (s.grain) "En madera y triplay se respeta la veta." else "Las piezas se pueden girar.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (open) {
@@ -191,7 +192,7 @@ private fun SheetSettings(store: AppStore) {
                 NumberField("Ancho de hoja", s.sheetWidth, { v -> if (v > 200) store.updateSettings { it.copy(sheetWidth = v) } }, Modifier.weight(1f))
             }
             GruesoDeCorte("Lo que se come la sierra", s.saw, { v -> store.updateSettings { it.copy(saw = v) } }, Modifier.padding(top = 4.dp))
-            ToggleRow("Respetar la veta", s.grain, { on -> store.updateSettings { it.copy(grain = on) } }, help = "El largo de cada pieza va con el largo de la hoja.")
+            ToggleRow("Respetar la veta", s.grain, { on -> store.updateSettings { it.copy(grain = on) } }, help = "En madera y triplay, el largo de la pieza va con el de la hoja.")
         }
     }
 }

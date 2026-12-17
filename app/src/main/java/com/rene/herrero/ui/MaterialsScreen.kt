@@ -128,7 +128,7 @@ fun MaterialsScreen(store: AppStore, initialTab: Int = 0) {
                         Flexometro("Largo de la hoja", settings.sheetLength, 500.0, 3700.0, { v -> update { it.copy(sheetLength = v) } })
                         Flexometro("Ancho de la hoja", settings.sheetWidth, 500.0, 2500.0, { v -> update { it.copy(sheetWidth = v) } }, help = "La hoja estándar mide 122 × 244 cm.")
                         GruesoDeCorte("Lo que se come la sierra", settings.saw, { v -> update { it.copy(saw = v) } })
-                        ToggleRow("Respetar la veta", settings.grain, { on -> update { it.copy(grain = on) } }, help = "El largo de cada pieza va con el largo de la hoja.")
+                        ToggleRow("Respetar la veta", settings.grain, { on -> update { it.copy(grain = on) } }, help = "En madera y triplay, el largo de la pieza va con el de la hoja.")
                     }
                 }
             }
@@ -148,7 +148,7 @@ private fun ProfileRow(p: Profile, price: Double, onPrice: (Double) -> Unit, onD
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(p.name, style = MaterialTheme.typography.titleSmall)
             Text(
-                "${profileDesc(p)}, ${String.format(java.util.Locale.US, "%.2f", p.kgPerM)} kg/m",
+                "${profileDesc(p)}, ${String.format(java.util.Locale.US, "%.2f", p.kgPerM)}\u00A0kg/m",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

@@ -44,10 +44,10 @@ object AssemblyPlanner {
 
         steps += AssemblyStep(
             "cortar", StepKind.CORTAR, "Cortar todas las piezas",
-            "Sigue el plano de cortes: ${ms.size} barras" +
-                (if (design.panels.isNotEmpty()) " y ${design.panels.size} tableros" else "") +
+            "Sigue la lista de cortes: " +
+                listOfNotNull(many(ms.size, "barra"), many(design.panels.size, "tablero")).joinToString(" y ") +
                 ". Marca cada pieza con su letra para no confundirlas." +
-                (if (miters > 0) " $miters piezas llevan corte a 45°." else ""),
+                (if (miters == 1) " Una pieza lleva corte a 45°." else if (miters > 1) " $miters piezas llevan corte a 45°." else ""),
         )
         steps += AssemblyStep(
             "preparar", StepKind.PREPARAR, "Preparar las piezas",
@@ -108,8 +108,7 @@ object AssemblyPlanner {
         if (extras.isNotEmpty()) {
             steps += AssemblyStep(
                 "montar", StepKind.MONTAR, "Montar madera y herrajes",
-                "Coloca ${design.panels.size} tableros" +
-                    (if (design.hardware.isNotEmpty()) " y ${design.hardware.size} herrajes" else "") +
+                "Coloca " + listOfNotNull(many(design.panels.size, "tablero"), many(design.hardware.size, "herraje")).joinToString(" y ") +
                     ". Atornilla la madera por abajo dejando barrenos ovalados para que pueda moverse.",
                 show = allMembers + extras, focus = extras,
             )
@@ -121,6 +120,9 @@ object AssemblyPlanner {
         )
         return steps
     }
+
+    /** "1 tablero", "3 tableros"; nada si no hay. */
+    private fun many(n: Int, one: String): String? = if (n == 0) null else if (n == 1) "1 $one" else "$n ${one}s"
 
     /** Los pasos que valen para el diseño: los editados por el usuario o los generados. */
     fun stepsFor(design: Design, profileOf: (String) -> Profile): List<AssemblyStep> =

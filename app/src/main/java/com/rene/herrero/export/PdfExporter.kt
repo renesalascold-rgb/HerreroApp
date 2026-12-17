@@ -14,8 +14,11 @@ import com.rene.herrero.model.OrderBuilder
 import com.rene.herrero.model.OrderTable
 import com.rene.herrero.model.Profile
 import com.rene.herrero.model.ProfileReport
+import com.rene.herrero.model.SheetGroup
+import com.rene.herrero.model.SheetLayout
 import com.rene.herrero.model.SheetPacker
 import com.rene.herrero.model.fmt
+import com.rene.herrero.model.hasGrain
 import com.rene.herrero.ui.Camera
 import com.rene.herrero.ui.PlanRenderer
 import com.rene.herrero.ui.PlanStyle
@@ -194,7 +197,7 @@ object PdfExporter {
             page("Vista general")
             PlanRenderer.draw(
                 c, M, TOP - 4f, W - 2 * M, BOTTOM - TOP - 52f, design, profileOf, PlanView.ISO, Camera(), null, style,
-                options = RenderOptions(dims3d = true),
+                showDims = false, options = RenderOptions(dims3d = true),
             )
             val b = design.bounds(profileOf)
             val facts = buildList {
@@ -222,13 +225,14 @@ object PdfExporter {
             val colW = (W - 2 * M - gap) / 2
             val rowH = (BOTTOM - TOP - gap) / 2
             val colors = design.members.associate { m -> m.id to TubeColors.of(report.groupOf[m.id]?.colorIndex ?: 0) }
+            val steel = if (design.members.isEmpty()) design else design.copy(panels = emptyList(), hardware = emptyList())
             listOf("Frente" to PlanView.FRONT, "Lado" to PlanView.SIDE, "Arriba" to PlanView.TOP, "Cada color es un corte" to PlanView.ISO).forEachIndexed { i, (name, v) ->
                 val x = M + (i % 2) * (colW + gap)
                 val t = TOP + (i / 2) * (rowH + gap)
                 c.drawText(name, x, t + 8f, h2)
                 c.drawRect(x, t + 16f, x + colW, t + rowH, line)
                 PlanRenderer.draw(
-                    c, x + 4f, t + 20f, colW - 8f, rowH - 24f, design, profileOf, v, Camera(), null, style,
+                    c, x + 4f, t + 20f, colW - 8f, rowH - 24f, if (v == PlanView.ISO) steel else design, profileOf, v, Camera(), null, style,
                     showDims = v != PlanView.ISO, memberColors = if (v == PlanView.ISO) colors else null,
                 )
             }
@@ -324,19 +328,26 @@ object PdfExporter {
             y += 14f
         }
 
-        /** Cómo salen los tableros de la hoja, dos dibujos por página. */
+        /** Cómo salen los tableros de la hoja: dos dibujos por página, o uno grande si lleva muchas piezas. */
         fun boards() {
             val all = sheets.flatMap { g -> g.sheets.mapIndexed { i, sh -> Triple(g, i, sh) } }
-            all.chunked(2).forEach { two ->
-                page("Tableros. La sierra se come ${fmt(settings.saw)} mm" + if (settings.grain) " y se respeta la veta" else "")
-                val boxH = (BOTTOM - TOP) / 2 - 32f
+            val pages = mutableListOf<List<Triple<SheetGroup, Int, SheetLayout>>>()
+            var k = 0
+            while (k < all.size) {
+                val pair = k + 1 < all.size && all[k].third.placed.size <= 6 && all[k + 1].third.placed.size <= 6
+                pages += all.subList(k, k + if (pair) 2 else 1)
+                k += if (pair) 2 else 1
+            }
+            pages.forEach { two ->
+                page("Cómo salen los tableros. La sierra se come ${fmt(settings.saw)} mm")
+                val boxH = (BOTTOM - TOP) / two.size - 32f
                 for ((g, i, sh) in two) {
                     c.drawText("${g.material} de ${Units.thick(g.thickness)}", M, y + 6f, h2)
                     right(
                         (if (g.sheets.size > 1) "Hoja ${i + 1} de ${g.sheets.size}, " else "") + "${Units.num(sh.width)} × ${Units.len(sh.height)}, sobra ${Math.round(sh.wastePct)} %",
                         W - M, y + 6f, body,
                     )
-                    drawSheet(c, M, y + 15f, W - 2 * M, boxH, sh, table.tagOfPanel, settings.grain, 0.75f, dark = false)
+                    drawSheet(c, M, y + 15f, W - 2 * M, boxH, sh, table.tagOfPanel, settings.grain && hasGrain(g.material), 0.75f, dark = false)
                     y += boxH + 40f
                 }
             }

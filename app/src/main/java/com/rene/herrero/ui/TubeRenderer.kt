@@ -50,7 +50,7 @@ class TubeStyle(
         )
         fun print(unit: Float) = TubeStyle(
             steel = 0xFFB9C0C7.toInt(), edge = 0xFF222222.toInt(), hole = 0xFF444444.toInt(),
-            text = 0xFF111111.toInt(), dimText = 0xFF444444.toInt(), selected = 0xFFE8650A.toInt(), unit = unit,
+            text = 0xFF111111.toInt(), dimText = 0xFF444444.toInt(), selected = 0xFFE8650A.toInt(), unit = unit, inside = 0xFFFFFFFF.toInt(),
         )
     }
 }
