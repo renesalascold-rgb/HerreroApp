@@ -46,11 +46,8 @@ class CapturasReferencias {
         Templates.all.chunked(4).forEachIndexed { page, chunk ->
             paparazzi.snapshot("30_ref_%02d".format(page + 1)) {
                 val unit = LocalDensity.current.density
-                val style = PlanStyle(
-                    member = 0xFF3A3F45.toInt(), memberEdge = 0xFF0B0C0D.toInt(), panel = 0xFFCFA36B.toInt(), panelEdge = 0xFF6B4A2B.toInt(),
-                    selected = 0xFFFFC400.toInt(), dim = 0xFF333333.toInt(), text = 0xFF111111.toInt(), ground = 0x14000000, unit = unit,
-                )
-                Column(Modifier.fillMaxSize().background(Color(0xFFE9ECEE))) {
+                val style = PlanStyle.light(unit)
+                Column(Modifier.fillMaxSize().background(Color(0xFFE3E7E8))) {
                     (0..1).forEach { r ->
                         Row(Modifier.fillMaxWidth().weight(1f)) {
                             (0..1).forEach { c ->

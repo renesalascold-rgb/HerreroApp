@@ -3,8 +3,10 @@ package com.rene.herrero.ui
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Typeface
 import com.rene.herrero.model.Axis
 import com.rene.herrero.model.Box
+import com.rene.herrero.model.DepthSort
 import com.rene.herrero.model.HardwareShapes
 import com.rene.herrero.model.Design
 import com.rene.herrero.model.Profile
@@ -20,7 +22,10 @@ import kotlin.math.sqrt
 
 enum class PlanView(val label: String) { ISO("Isométrica"), FRONT("Frente"), SIDE("Lado"), TOP("Arriba") }
 
-/** Colores y escala de un dibujo. [unit] = pixeles por dp (en PDF, puntos por "dp"). */
+/**
+ * Colores y escala de un dibujo. [unit] = pixeles por dp (en PDF, puntos por "dp").
+ * [label] y [labelText] son el fondo y la letra de las etiquetas de medida.
+ */
 class PlanStyle(
     val member: Int,
     val memberEdge: Int,
@@ -31,24 +36,46 @@ class PlanStyle(
     val text: Int,
     val ground: Int,
     val unit: Float,
+    val label: Int = 0xFFFFFFFF.toInt(),
+    val labelText: Int = 0xFF16191C.toInt(),
+    val ghost: Int = 0xFF1976B8.toInt(),
 ) {
     companion object {
-        fun screen(unit: Float) = PlanStyle(
-            member = 0xFF9AA4AE.toInt(),
-            memberEdge = 0xFF1E2226.toInt(),
-            panel = 0xB0B9844F.toInt(),
-            panelEdge = 0xFF5A3D22.toInt(),
-            selected = 0xFFFF7A1A.toInt(),
-            dim = 0xFFA8A8A8.toInt(),
-            text = 0xFFE6E6E6.toInt(),
-            ground = 0x22FFFFFF,
+        /** Sobre fondo claro: acero pintado de negro, madera clara y cotas en tinta. */
+        fun light(unit: Float) = PlanStyle(
+            member = 0xFF3A4046.toInt(),
+            memberEdge = 0xFF0C0E10.toInt(),
+            panel = 0xFFD3A76D.toInt(),
+            panelEdge = 0xFF70502F.toInt(),
+            selected = 0xFFFFC629.toInt(),
+            dim = 0xFF2B3238.toInt(),
+            text = 0xFF16191C.toInt(),
+            ground = 0x30101820,
             unit = unit,
         )
+
+        /** Sobre fondo oscuro: el acero se aclara para que no se pierda. */
+        fun dark(unit: Float) = PlanStyle(
+            member = 0xFF97A2AC.toInt(),
+            memberEdge = 0xFF14181B.toInt(),
+            panel = 0xFFC79A60.toInt(),
+            panelEdge = 0xFF4E3820.toInt(),
+            selected = 0xFFFFC629.toInt(),
+            dim = 0xFFC3CCD3.toInt(),
+            text = 0xFFF1F3F4.toInt(),
+            ground = 0x66000000,
+            unit = unit,
+            label = 0xFF0F1214.toInt(),
+            labelText = 0xFFF1F3F4.toInt(),
+            ghost = 0xFF5CB3EE.toInt(),
+        )
+
+        fun screen(unit: Float, dark: Boolean = false) = if (dark) dark(unit) else light(unit)
 
         fun print(unit: Float) = PlanStyle(
             member = 0xFFC9CED4.toInt(),
             memberEdge = 0xFF1A1A1A.toInt(),
-            panel = 0x88D9B38C.toInt(),
+            panel = 0xFFE7CBA4.toInt(),
             panelEdge = 0xFF6B4A2B.toInt(),
             selected = 0xFFE8650A.toInt(),
             dim = 0xFF333333.toInt(),
@@ -89,7 +116,6 @@ fun List<Hit>.pick(x: Float, y: Float): String? = asReversed().firstOrNull { it.
 /** Lo que se dibuja encima del mueble al colocar una pieza: la pieza fantasma y los imanes. */
 class Overlay(
     val ghost: Box?,
-    val ghostColor: Int = 0xFF4FC3F7.toInt(),
     val ghostAlpha: Float = 0.6f,
     val snaps: List<Vec3>? = null,
     val activeSnap: Int = -1,
@@ -102,11 +128,14 @@ private class Item(
     val dimmed: Boolean = false, val focused: Boolean = false,
     /** Si no es nulo, se dibuja como cilindro con este eje que llena la caja (ruedas, pernos). */
     val cyl: Axis? = null,
+    /** Tablero con veta de madera. */
+    val wood: Boolean = false,
 )
 
 /**
  * Opciones de dibujo: vista explosionada (0–1), piezas resaltadas (las demás se ven transparentes),
- * piezas visibles (paso a paso), uniones de soldadura y cotas generales en 3D.
+ * piezas visibles (paso a paso), uniones de soldadura, cotas generales en 3D y tableros
+ * transparentes para ver la estructura ([seeThrough]).
  */
 class RenderOptions(
     val explode: Float = 0f,
@@ -114,9 +143,14 @@ class RenderOptions(
     val visible: Set<String>? = null,
     val welds: List<WeldJoint>? = null,
     val dims3d: Boolean = false,
+    val seeThrough: Boolean = false,
 )
 
 object PlanRenderer {
+
+    /** Letra de las cotas (la pone el tema de la app; si falta se usa la del sistema). */
+    var typeface: Typeface? = null
+        set(value) { field = value; textPaint.typeface = value }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private var opts = RenderOptions()
@@ -128,17 +162,19 @@ object PlanRenderer {
 
     private fun items(design: Design, profileOf: (String) -> Profile): List<Item> =
         design.members.map { Item(it.id, it.box(profileOf(it.profileId)), false, it.axis, it.length) } +
-            design.panels.map { Item(it.id, it.box, true, null, 0.0, materialColor(it.material)) } +
+            design.panels.map { Item(it.id, it.box, true, null, 0.0, materialColor(it.material), wood = isWood(it.material)) } +
             design.hardware.flatMap { h -> HardwareShapes.of(h).map { s -> Item(h.id, s.box, false, null, 0.0, s.color.toInt(), cyl = s.cylAxis) } }
 
-    /** Color de tablero según el material (con transparencia para ver la estructura). */
+    private fun isWood(material: String) = material == "Madera" || material == "Triplay"
+
+    /** Color de tablero según el material; null = el color de madera del estilo. Solo el vidrio es transparente. */
     fun materialColor(material: String): Int? = when (material) {
-        "Vidrio" -> 0x7090CAF9
-        "MDF" -> 0xB0D9C29A.toInt()
-        "Triplay" -> 0xB0C9A06A.toInt()
-        "Tela" -> 0xA08C99BF.toInt()
-        "Piedra" -> 0xC8D8D8D2.toInt()
-        "Placa de acero", "Lámina" -> 0xC88A939B.toInt()
+        "Vidrio" -> 0x6686B4CC
+        "MDF" -> 0xFFC4A07A.toInt()
+        "Triplay" -> 0xFFE0BE8B.toInt()
+        "Tela" -> 0xFFC5CEDA.toInt()
+        "Piedra" -> 0xFFD6D6CF.toInt()
+        "Placa de acero", "Lámina" -> 0xFF8E979F.toInt()
         else -> null
     }
 
@@ -176,12 +212,12 @@ object PlanRenderer {
             all = all.map { it ->
                 val bx = it.box
                 val (dx, dy, dz) = shift.getValue(it.id).let { v -> Triple(v[0], v[1], v[2]) }
-                Item(it.id, Box(bx.x0 + dx, bx.y0 + dy, bx.z0 + dz, bx.x1 + dx, bx.y1 + dy, bx.z1 + dz), it.isPanel, it.axis, it.length, it.color, cyl = it.cyl)
+                Item(it.id, Box(bx.x0 + dx, bx.y0 + dy, bx.z0 + dz, bx.x1 + dx, bx.y1 + dy, bx.z1 + dz), it.isPanel, it.axis, it.length, it.color, cyl = it.cyl, wood = it.wood)
             }
         }
         val focus = options.focus
         if (!focus.isNullOrEmpty()) {
-            all = all.map { Item(it.id, it.box, it.isPanel, it.axis, it.length, it.color, dimmed = it.id !in focus, focused = it.id in focus, cyl = it.cyl) }
+            all = all.map { Item(it.id, it.box, it.isPanel, it.axis, it.length, it.color, dimmed = it.id !in focus, focused = it.id in focus, cyl = it.cyl, wood = it.wood) }
         }
         opts = options
         val vis = options.visible
@@ -220,7 +256,31 @@ object PlanRenderer {
         intArrayOf(4, 5, 7, 6) to doubleArrayOf(0.0, 0.0, 1.0),
     )
 
-    private class Face(val id: String, val pts: FloatArray, val depth: Double, val color: Int, val edge: Int)
+    /** [grain]: 0 sin veta, 1 a lo largo del lado p0→p1, 2 a lo largo de p0→p3. */
+    private class Face(val id: String, val pts: FloatArray, val color: Int, val edge: Int, val grain: Int)
+
+    /** Cámara de inicio: la misma de las fotos del catálogo. */
+    private val HOME = Camera()
+
+    private fun darker(c: Int) = shade(withAlpha(c, 0xFF), 0.5)
+
+    private val grainAt = floatArrayOf(0.13f, 0.29f, 0.41f, 0.6f, 0.74f, 0.89f)
+
+    /** Veta: unas cuantas líneas tenues a lo largo de la tabla. */
+    private fun drawGrain(c: Canvas, f: Face, style: PlanStyle) {
+        val p = f.pts
+        val ax = p[2] - p[0]; val ay = p[3] - p[1]
+        val bx = p[6] - p[0]; val by = p[7] - p[1]
+        val la = ax * ax + ay * ay; val lb = bx * bx + by * by
+        val short = min(la, lb); val minSide = 16f * style.unit
+        if (short < minSide * minSide) return
+        stroke.color = withAlpha(shade(f.color, 0.72), 0x5A)
+        stroke.strokeWidth = 0.7f * style.unit
+        for (t in grainAt) {
+            if (f.grain == 1) c.drawLine(p[0] + bx * t, p[1] + by * t, p[2] + bx * t, p[3] + by * t, stroke)
+            else c.drawLine(p[0] + ax * t, p[1] + ay * t, p[6] + ax * t, p[7] + ay * t, stroke)
+        }
+    }
 
     private fun shade(color: Int, k: Double): Int {
         val a = (color ushr 24) and 0xFF
@@ -240,7 +300,13 @@ object PlanRenderer {
         val cp = cos(cam.pitch.toDouble()); val sp = sin(cam.pitch.toDouble())
         val mx = (b.x0 + b.x1) / 2; val my = (b.y0 + b.y1) / 2; val mz = (b.z0 + b.z1) / 2
         val diag = sqrt(b.sx * b.sx + b.sy * b.sy + b.sz * b.sz).coerceAtLeast(1.0)
-        val scale = min(w, h) * 0.86 / diag * cam.zoom
+        // Se encuadra con la cámara de inicio para que el mueble llene el dibujo y no "respire" al girarlo
+        val c0 = cos(HOME.yaw.toDouble()); val s0 = -sin(HOME.yaw.toDouble())
+        val projW = (b.sx * c0 + b.sy * s0).coerceAtLeast(1.0)
+        val projH = (b.sz * cos(HOME.pitch.toDouble()) + (b.sx * s0 + b.sy * c0) * sin(HOME.pitch.toDouble())).coerceAtLeast(1.0)
+        val margin = if (opts.dims3d) 0.15 else 0.09
+        val fit = min(w * (1 - 2 * margin) / projW, h * (1 - 2 * margin) / projH)
+        val scale = min(fit, min(w, h) * 1.25 / diag) * cam.zoom
         val ox = left + w / 2 + cam.panX
         val oy = top + h / 2 + cam.panY
 
@@ -253,92 +319,111 @@ object PlanRenderer {
             out[2] = y1 * cp - pz * sp
         }
 
-        // Piso: sombra suave bajo el mueble
+        // Piso: sombra de orilla suave, un poco cargada al lado contrario de la luz
         run {
             val tmp = DoubleArray(3)
-            val pad = diag * 0.06
             val path = Path()
-            val corners = listOf(b.x0 - pad to b.y0 - pad, b.x1 + pad to b.y0 - pad, b.x1 + pad to b.y1 + pad, b.x0 - pad to b.y1 + pad)
-            corners.forEachIndexed { i, (x, y) ->
-                proj(x, y, b.z0, tmp)
-                if (i == 0) path.moveTo(tmp[0].toFloat(), tmp[1].toFloat()) else path.lineTo(tmp[0].toFloat(), tmp[1].toFloat())
+            val layers = 7
+            fill.color = withAlpha(style.ground, ((style.ground ushr 24) / layers).coerceAtLeast(1))
+            for (i in 0 until layers) {
+                val pad = diag * (0.012 * i - 0.02)
+                val off = diag * 0.02
+                path.reset()
+                val corners = arrayOf(
+                    b.x0 - pad + off to b.y0 - pad + off, b.x1 + pad + off to b.y0 - pad + off,
+                    b.x1 + pad + off to b.y1 + pad + off, b.x0 - pad + off to b.y1 + pad + off,
+                )
+                corners.forEachIndexed { j, (x, y) ->
+                    proj(x, y, b.z0, tmp)
+                    if (j == 0) path.moveTo(tmp[0].toFloat(), tmp[1].toFloat()) else path.lineTo(tmp[0].toFloat(), tmp[1].toFloat())
+                }
+                path.close()
+                c.drawPath(path, fill)
             }
-            path.close()
-            fill.color = style.ground
-            c.drawPath(path, fill)
         }
 
-        val list = ArrayList<Face>()
+        // Caras visibles de cada pieza; las piezas se pintan de la más lejana a la más cercana
+        val byItem = ArrayList<ArrayList<Face>>(all.size)
+        val rects = ArrayList<FloatArray>(all.size)
         val tmp = DoubleArray(3)
-        val sx = DoubleArray(8); val syy = DoubleArray(8); val sd = DoubleArray(8)
+        val sx = DoubleArray(8); val syy = DoubleArray(8)
         // Luz: desde arriba, un poco a la izquierda y hacia el observador
         val lu = -0.35; val lv = 0.8; val ld = -0.48
         for (it in all) {
+            val faceList = ArrayList<Face>(3)
+            byItem += faceList
             val bx = it.box
+            val rect = floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
             for (i in 0 until 8) {
-                val x = if (i and 1 == 0) bx.x0 else bx.x1
-                val y = if (i and 2 == 0) bx.y0 else bx.y1
-                val z = if (i and 4 == 0) bx.z0 else bx.z1
-                proj(x, y, z, tmp)
-                sx[i] = tmp[0]; syy[i] = tmp[1]; sd[i] = tmp[2]
+                proj(if (i and 1 == 0) bx.x0 else bx.x1, if (i and 2 == 0) bx.y0 else bx.y1, if (i and 4 == 0) bx.z0 else bx.z1, tmp)
+                sx[i] = tmp[0]; syy[i] = tmp[1]
+                rect[0] = min(rect[0], tmp[0].toFloat()); rect[1] = min(rect[1], tmp[1].toFloat())
+                rect[2] = max(rect[2], tmp[0].toFloat()); rect[3] = max(rect[3], tmp[1].toFloat())
             }
+            rects += rect
+            val picked = it.id == selectedId || it.focused
             val base0 = when {
-                it.id == selectedId || it.focused -> style.selected
+                picked -> style.selected
                 it.color != null -> it.color
                 it.isPanel -> style.panel
                 else -> memberColors?.get(it.id) ?: style.member
             }
-            val base = if (it.dimmed) withAlpha(base0, 0x40) else base0
-            val edge0 = if (it.isPanel) style.panelEdge else style.memberEdge
-            val edge = if (it.dimmed) withAlpha(edge0, 0x50) else edge0
+            val base = when {
+                it.dimmed -> withAlpha(base0, 0x38)
+                opts.seeThrough && it.isPanel && !picked -> withAlpha(base0, min(base0 ushr 24, 0x70))
+                else -> base0
+            }
+            val edge0 = if (picked) style.memberEdge else if (it.isPanel) (if (it.color == null) style.panelEdge else darker(it.color)) else style.memberEdge
+            val edge = if (it.dimmed) withAlpha(edge0, 0x48) else edge0
             val ax = it.cyl
             if (ax != null) {
                 // Cilindro: N lados + dos tapas; se ilumina igual que las cajas
                 val seg = 20
-                val bxx = it.box
-                val ca = doubleArrayOf((bxx.x0 + bxx.x1) / 2, (bxx.y0 + bxx.y1) / 2, (bxx.z0 + bxx.z1) / 2)
-                val half = doubleArrayOf(bxx.sx / 2, bxx.sy / 2, bxx.sz / 2)
+                val ca = doubleArrayOf((bx.x0 + bx.x1) / 2, (bx.y0 + bx.y1) / 2, (bx.z0 + bx.z1) / 2)
+                val half = doubleArrayOf(bx.sx / 2, bx.sy / 2, bx.sz / 2)
                 val ai = when (ax) { Axis.X -> 0; Axis.Y -> 1; Axis.Z -> 2 }
                 val ui = (ai + 1) % 3; val vi = (ai + 2) % 3
-                val ring = Array(2) { DoubleArray(seg * 3) }
+                val ring = Array(2) { DoubleArray(seg * 2) }
                 val p3 = DoubleArray(3)
                 for (e in 0 until 2) for (q in 0 until seg) {
                     val t = 2 * Math.PI * q / seg
                     p3[ai] = ca[ai] + (if (e == 0) -half[ai] else half[ai])
-                    p3[ui] = ca[ui] + kotlin.math.cos(t) * half[ui]
-                    p3[vi] = ca[vi] + kotlin.math.sin(t) * half[vi]
+                    p3[ui] = ca[ui] + cos(t) * half[ui]
+                    p3[vi] = ca[vi] + sin(t) * half[vi]
                     proj(p3[0], p3[1], p3[2], tmp)
-                    ring[e][q * 3] = tmp[0]; ring[e][q * 3 + 1] = tmp[1]; ring[e][q * 3 + 2] = tmp[2]
+                    ring[e][q * 2] = tmp[0]; ring[e][q * 2 + 1] = tmp[1]
                 }
-                fun faceFor(nrm: DoubleArray, pts: FloatArray, depth: Double, outline: Boolean) {
+                fun faceFor(nrm: DoubleArray, pts: FloatArray, outline: Boolean) {
                     val nx1 = nrm[0] * cy - nrm[1] * sy
                     val ny1 = nrm[0] * sy + nrm[1] * cy
                     val nd = ny1 * cp - nrm[2] * sp
                     if (nd >= -1e-6) return
                     val nv = nrm[2] * cp + ny1 * sp
                     val light = (nx1 * lu + nv * lv + nd * ld).coerceAtLeast(0.0)
-                    list += Face(it.id, pts, depth, shade(base, 0.5 + 0.6 * light), if (outline) edge else 0)
+                    faceList += Face(it.id, pts, shade(base, 0.5 + 0.6 * light), if (outline) edge else 0, 0)
                 }
                 for (q in 0 until seg) {
                     val q2 = (q + 1) % seg
                     val tm = 2 * Math.PI * (q + 0.5) / seg
-                    val nrm = DoubleArray(3); nrm[ui] = kotlin.math.cos(tm); nrm[vi] = kotlin.math.sin(tm)
-                    val pts = floatArrayOf(
-                        ring[0][q * 3].toFloat(), ring[0][q * 3 + 1].toFloat(), ring[0][q2 * 3].toFloat(), ring[0][q2 * 3 + 1].toFloat(),
-                        ring[1][q2 * 3].toFloat(), ring[1][q2 * 3 + 1].toFloat(), ring[1][q * 3].toFloat(), ring[1][q * 3 + 1].toFloat(),
+                    val nrm = DoubleArray(3); nrm[ui] = cos(tm); nrm[vi] = sin(tm)
+                    faceFor(
+                        nrm,
+                        floatArrayOf(
+                            ring[0][q * 2].toFloat(), ring[0][q * 2 + 1].toFloat(), ring[0][q2 * 2].toFloat(), ring[0][q2 * 2 + 1].toFloat(),
+                            ring[1][q2 * 2].toFloat(), ring[1][q2 * 2 + 1].toFloat(), ring[1][q * 2].toFloat(), ring[1][q * 2 + 1].toFloat(),
+                        ),
+                        false,
                     )
-                    val depth = (ring[0][q * 3 + 2] + ring[0][q2 * 3 + 2] + ring[1][q * 3 + 2] + ring[1][q2 * 3 + 2]) / 4
-                    faceFor(nrm, pts, depth, false)
                 }
                 for (e in 0 until 2) {
                     val nrm = DoubleArray(3); nrm[ai] = if (e == 0) -1.0 else 1.0
-                    val pts = FloatArray(seg * 2)
-                    var depth = 0.0
-                    for (q in 0 until seg) { pts[2 * q] = ring[e][q * 3].toFloat(); pts[2 * q + 1] = ring[e][q * 3 + 1].toFloat(); depth += ring[e][q * 3 + 2] }
-                    faceFor(nrm, pts, depth / seg, true)
+                    faceFor(nrm, FloatArray(seg * 2) { i -> ring[e][i].toFloat() }, true)
                 }
                 continue
             }
+            // La veta corre a lo largo de la tabla (bit del eje más largo: 1 = X, 2 = Y, 4 = Z)
+            val longAxis = if (bx.sx >= bx.sy && bx.sx >= bx.sz) 1 else if (bx.sy >= bx.sz) 2 else 4
+            val showGrain = it.wood && !picked && !it.dimmed && !opts.seeThrough
             for ((idx, n) in faces) {
                 val nx1 = n[0] * cy - n[1] * sy
                 val ny1 = n[0] * sy + n[1] * cy
@@ -347,29 +432,29 @@ object PlanRenderer {
                 if (nd >= -1e-6) continue
                 val nv = nz * cp + ny1 * sp
                 val light = (nx1 * lu + nv * lv + nd * ld).coerceAtLeast(0.0)
-                val k = 0.5 + 0.6 * light
                 val pts = FloatArray(8)
-                var depth = 0.0
                 for (j in 0 until 4) {
                     pts[2 * j] = sx[idx[j]].toFloat()
                     pts[2 * j + 1] = syy[idx[j]].toFloat()
-                    depth += sd[idx[j]]
                 }
-                list += Face(it.id, pts, depth / 4, shade(base, k), edge)
+                val grain = if (!showGrain) 0 else if (longAxis == (idx[0] xor idx[1])) 1 else if (longAxis == (idx[0] xor idx[3])) 2 else 0
+                faceList += Face(it.id, pts, shade(base, 0.5 + 0.6 * light), edge, grain)
             }
         }
-        list.sortByDescending { it.depth }
-        stroke.strokeWidth = 0.8f * style.unit
-        val hits = ArrayList<Hit>(list.size)
+        // La profundidad crece hacia (sen·cos, cos·cos, -sen): mismo eje que usa proj()
+        val order = DepthSort.order(all.map { it.box }, doubleArrayOf(sy * cp, cy * cp, -sp), rects)
+        val hits = ArrayList<Hit>(all.size * 3)
         val path = Path()
-        for (f in list) {
+        for (i in order) for (f in byItem[i]) {
             path.reset()
             path.moveTo(f.pts[0], f.pts[1])
             for (j in 1 until f.pts.size / 2) path.lineTo(f.pts[2 * j], f.pts[2 * j + 1])
             path.close()
             fill.color = f.color
             c.drawPath(path, fill)
+            if (f.grain != 0) drawGrain(c, f, style)
             if (f.edge != 0) {
+                stroke.strokeWidth = 0.8f * style.unit
                 stroke.color = f.edge
                 c.drawPath(path, stroke)
             }
@@ -390,25 +475,20 @@ object PlanRenderer {
             val off = maxOf(b.sx, b.sy, b.sz) * 0.06
             fun edge3(x0: Double, y0: Double, z0: Double, x1: Double, y1: Double, z1: Double, label: String) {
                 proj(x0, y0, z0, pa); proj(x1, y1, z1, pb)
-                stroke.color = style.selected
-                stroke.strokeWidth = 1.4f * style.unit
-                c.drawLine(pa[0].toFloat(), pa[1].toFloat(), pb[0].toFloat(), pb[1].toFloat(), stroke)
-                fill.color = style.selected
-                c.drawCircle(pa[0].toFloat(), pa[1].toFloat(), 2.5f * style.unit, fill)
-                c.drawCircle(pb[0].toFloat(), pb[1].toFloat(), 2.5f * style.unit, fill)
-                val mx = ((pa[0] + pb[0]) / 2).toFloat(); val my = ((pa[1] + pb[1]) / 2).toFloat()
-                textPaint.textSize = 12 * style.unit
-                textPaint.textAlign = Paint.Align.CENTER
-                val tw = textPaint.measureText(label)
-                fill.color = 0xDD111111.toInt()
-                c.drawRoundRect(mx - tw / 2 - 5 * style.unit, my - 11 * style.unit, mx + tw / 2 + 5 * style.unit, my + 5 * style.unit, 6 * style.unit, 6 * style.unit, fill)
-                textPaint.color = 0xFFFFFFFF.toInt()
-                c.drawText(label, mx, my, textPaint)
-                textPaint.textAlign = Paint.Align.LEFT
+                val ax = pa[0].toFloat(); val ay = pa[1].toFloat(); val bx = pb[0].toFloat(); val by = pb[1].toFloat()
+                stroke.color = style.dim
+                stroke.strokeWidth = 1.1f * style.unit
+                c.drawLine(ax, ay, bx, by, stroke)
+                // Remates a 45°, como en un plano
+                val k = 4f * style.unit
+                stroke.strokeWidth = 1.8f * style.unit
+                c.drawLine(ax - k, ay + k, ax + k, ay - k, stroke)
+                c.drawLine(bx - k, by + k, bx + k, by - k, stroke)
+                tag(c, (ax + bx) / 2, (ay + by) / 2, label, style)
             }
-            edge3(b.x0, b.y0 - off, b.z0, b.x1, b.y0 - off, b.z0, "Largo ${Units.len(b.sx)}")
-            edge3(b.x1 + off, b.y0, b.z0, b.x1 + off, b.y1, b.z0, "Fondo ${Units.len(b.sy)}")
-            edge3(b.x0 - off, b.y0 - off, b.z0, b.x0 - off, b.y0 - off, b.z1, "Alto ${Units.len(b.sz)}")
+            edge3(b.x0, b.y0 - off, b.z0, b.x1, b.y0 - off, b.z0, Units.len(b.sx))
+            edge3(b.x1 + off, b.y0, b.z0, b.x1 + off, b.y1, b.z0, Units.len(b.sy))
+            edge3(b.x0 - off, b.y0 - off, b.z0, b.x0 - off, b.y0 - off, b.z1, Units.len(b.sz))
         }
 
         if (overlay != null) {
@@ -430,9 +510,9 @@ object PlanRenderer {
                     for (j in 1 until 4) path.lineTo(gx[idx[j]].toFloat(), gy[idx[j]].toFloat())
                     path.close()
                     val k = if (n[2] > 0) 1.15 else if (nx1 > 0) 0.8 else 1.0
-                    fill.color = (shade(overlay.ghostColor, k) and 0x00FFFFFF) or (a shl 24)
+                    fill.color = (shade(style.ghost, k) and 0x00FFFFFF) or (a shl 24)
                     c.drawPath(path, fill)
-                    stroke.color = 0xFFFFFFFF.toInt()
+                    stroke.color = shade(style.ghost, 0.5)
                     stroke.strokeWidth = 1.5f * style.unit
                     c.drawPath(path, stroke)
                 }
@@ -501,7 +581,16 @@ object PlanRenderer {
             c.drawLine(su(br.u0) - 14 * u, sv(br.v0), su(br.u1) + 14 * u, sv(br.v0), stroke)
         }
 
-        val ordered = all.map { it to rectFor(it.box, view) }.sortedByDescending { it.second.depth }
+        val flat = all.map { rectFor(it.box, view) }
+        val away = when (view) {
+            PlanView.FRONT -> doubleArrayOf(0.0, 1.0, 0.0)
+            PlanView.SIDE -> doubleArrayOf(-1.0, 0.0, 0.0)
+            else -> doubleArrayOf(0.0, 0.0, -1.0)
+        }
+        val ordered = DepthSort.order(
+            all.map { it.box }, away,
+            flat.map { floatArrayOf(it.u0.toFloat(), it.v0.toFloat(), it.u1.toFloat(), it.v1.toFloat()) },
+        ).map { all[it] to flat[it] }
         val hits = ArrayList<Hit>(ordered.size)
         stroke.strokeWidth = 1f * u
         for ((it, r) in ordered) {
@@ -547,9 +636,9 @@ object PlanRenderer {
             overlay.ghost?.let { g ->
                 val r = rectFor(g, view)
                 val a = (overlay.ghostAlpha * 255).toInt().coerceIn(0, 255)
-                fill.color = (overlay.ghostColor and 0x00FFFFFF) or (a shl 24)
+                fill.color = (style.ghost and 0x00FFFFFF) or (a shl 24)
                 c.drawRect(su(r.u0), sv(r.v1), su(r.u1), sv(r.v0), fill)
-                stroke.color = 0xFFFFFFFF.toInt()
+                stroke.color = shade(style.ghost, 0.5)
                 stroke.strokeWidth = 1.5f * u
                 c.drawRect(su(r.u0), sv(r.v1), su(r.u1), sv(r.v0), stroke)
             }
@@ -610,22 +699,38 @@ object PlanRenderer {
         return hits
     }
 
+    /** Etiqueta de medida: letra sobre una pastilla del color del papel. */
+    private fun tag(c: Canvas, x: Float, y: Float, label: String, style: PlanStyle) {
+        val u = style.unit
+        textPaint.textSize = 14 * u
+        textPaint.textAlign = Paint.Align.CENTER
+        val tw = textPaint.measureText(label)
+        fill.color = style.label
+        c.drawRoundRect(x - tw / 2 - 6 * u, y - 10 * u, x + tw / 2 + 6 * u, y + 10 * u, 3 * u, 3 * u, fill)
+        textPaint.color = style.labelText
+        c.drawText(label, x, y + 5 * u, textPaint)
+        textPaint.textAlign = Paint.Align.LEFT
+    }
+
+    /** Unión a soldar: punto al rojo vivo con aro oscuro. */
     private fun drawWeld(c: Canvas, x: Float, y: Float, style: PlanStyle) {
         val u = style.unit
-        fill.color = 0xFFFFD54F.toInt()
-        c.drawCircle(x, y, 3.8f * u, fill)
-        stroke.color = 0xFFB34700.toInt()
-        stroke.strokeWidth = 1.2f * u
-        c.drawCircle(x, y, 3.8f * u, stroke)
+        fill.color = 0xFFFF6A1F.toInt()
+        c.drawCircle(x, y, 4f * u, fill)
+        fill.color = 0xFFFFE3A3.toInt()
+        c.drawCircle(x, y, 1.7f * u, fill)
+        stroke.color = 0xFF5E1F00.toInt()
+        stroke.strokeWidth = 1f * u
+        c.drawCircle(x, y, 4f * u, stroke)
     }
 
     private fun drawSnap(c: Canvas, x: Float, y: Float, active: Boolean, style: PlanStyle) {
         val u = style.unit
-        fill.color = if (active) 0xFFFFFFFF.toInt() else 0xFFFF7A1A.toInt()
-        c.drawCircle(x, y, if (active) 6.5f * u else 4f * u, fill)
-        stroke.color = if (active) 0xFFFF7A1A.toInt() else 0xAA000000.toInt()
-        stroke.strokeWidth = (if (active) 3f else 1f) * u
-        c.drawCircle(x, y, if (active) 9f * u else 4f * u, stroke)
+        fill.color = if (active) style.ghost else 0xFFFFFFFF.toInt()
+        c.drawCircle(x, y, if (active) 7f * u else 4.5f * u, fill)
+        stroke.color = if (active) 0xFFFFFFFF.toInt() else style.ghost
+        stroke.strokeWidth = 2f * u
+        c.drawCircle(x, y, if (active) 7f * u else 4.5f * u, stroke)
     }
 
     /** Cota horizontal con flechas y texto centrado arriba de la línea. */
