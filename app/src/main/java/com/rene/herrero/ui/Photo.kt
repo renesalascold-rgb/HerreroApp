@@ -35,9 +35,10 @@ private object PhotoCache {
 
     operator fun get(key: String): ImageBitmap? = lru.get(key)
 
-    fun load(context: Context, res: Int, half: Boolean): ImageBitmap {
+    /** null si el teléfono no tiene memoria para leerla: se queda el cuadro liso, sin cerrar la app. */
+    fun load(context: Context, res: Int, half: Boolean): ImageBitmap? {
         val o = BitmapFactory.Options().apply { inScaled = false; inSampleSize = if (half) 2 else 1 }
-        return BitmapFactory.decodeResource(context.resources, res, o).asImageBitmap()
+        return runCatching { BitmapFactory.decodeResource(context.resources, res, o) }.getOrNull()?.asImageBitmap()
     }
 
     fun keep(key: String, image: ImageBitmap) { lru.put(key, image) }
@@ -53,7 +54,7 @@ internal fun rememberPhoto(res: Int, width: Int): ImageBitmap? {
     // En las capturas de prueba no hay tiempo de esperar
     if (LocalInspectionMode.current) return remember(key) { PhotoCache.load(context, res, half) }
     val image by produceState(PhotoCache[key], key) {
-        value = PhotoCache[key] ?: withContext(Dispatchers.IO) { PhotoCache.load(context, res, half) }.also { PhotoCache.keep(key, it) }
+        value = PhotoCache[key] ?: withContext(Dispatchers.IO) { PhotoCache.load(context, res, half) }?.also { PhotoCache.keep(key, it) }
     }
     return image
 }
