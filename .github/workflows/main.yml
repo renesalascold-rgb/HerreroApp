@@ -156,6 +156,7 @@ jobs:
       - name: Subir a la rama capturas
         run: |
           git clone -q --depth 1 -b capturas "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" rama
+          rm -rf rama/telefono-*
           cp -r telefonos/* rama/
           cd rama
           git config user.name "github-actions"
