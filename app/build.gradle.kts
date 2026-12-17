@@ -81,4 +81,6 @@ dependencies {
     implementation("io.github.sceneview:arsceneview:2.2.1")
 
     testImplementation("junit:junit:4.13.2")
+    // El org.json de verdad: el de Android viene vacío en las pruebas
+    testImplementation("org.json:json:20240303")
 }

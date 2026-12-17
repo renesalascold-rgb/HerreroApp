@@ -1,5 +1,6 @@
 package com.rene.herrero.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -82,6 +84,12 @@ fun Modifier.bleed(side: Dp = Edge) = layout { m, c ->
     val w = c.maxWidth + 2 * e
     val p = m.measure(c.copy(minWidth = w, maxWidth = w))
     layout(c.maxWidth, p.height) { p.place(-e, 0) }
+}
+
+/** El botón de atrás del celular primero cierra lo que esté abierto en la pantalla. */
+@Composable
+fun OnBack(enabled: Boolean, action: () -> Unit) {
+    if (!LocalInspectionMode.current) BackHandler(enabled, action)
 }
 
 // ------------------------------------------------------------------ Encabezados

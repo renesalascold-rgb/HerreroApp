@@ -63,6 +63,7 @@ fun AssemblyTab(store: AppStore, design: Design, update: (Design) -> Unit) {
 
     fun go(d: Int) { index = (index + d).coerceIn(0, steps.size - 1) }
 
+    OnBack(editing) { editing = false }
     if (editing) {
         StepsEditor(
             steps, onSave = { update(design.copy(customSteps = it)) }, onReset = { update(design.copy(customSteps = null)) }, onClose = { editing = false },

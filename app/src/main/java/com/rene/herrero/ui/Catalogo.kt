@@ -89,6 +89,7 @@ fun TemplatesScreen(store: AppStore, startWithPhotos: Boolean = true, onPick: (S
     var photos by rememberSaveable { mutableStateOf(startWithPhotos) }
     val found = remember(query, category) { searchTemplates(query).filter { category == ALL || it.category == category } }
     val grid = rememberLazyGridState()
+    OnBack(query.isNotEmpty()) { query = "" }
     LaunchedEffect(category) { if (grid.firstVisibleItemIndex > 2) grid.scrollToItem(0) }
 
     Column(Modifier.fillMaxSize()) {

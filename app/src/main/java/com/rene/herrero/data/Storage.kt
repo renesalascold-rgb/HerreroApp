@@ -21,6 +21,8 @@ import com.rene.herrero.ui.Units
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 data class Settings(
     val stock: Double = DEFAULT_STOCK,
@@ -53,6 +55,9 @@ data class Settings(
 class AppStore internal constructor(root: File) {
     private val dir = File(root, "designs").apply { mkdirs() }
     private val settingsFile = File(root, "settings.json")
+    private val disk = Executors.newSingleThreadExecutor()
+    /** Proyectos que cambiaron y todavía no se escriben. */
+    private val pending = ConcurrentHashMap<String, Design>()
 
     val designs = mutableStateListOf<Design>()
     val settings = mutableStateOf(Settings())
@@ -83,12 +88,29 @@ class AppStore internal constructor(root: File) {
         val i = designs.indexOfFirst { it.id == d.id }
         if (i >= 0) designs.removeAt(i)
         designs.add(0, d)
-        runCatching { File(dir, "${d.id}.json").writeText(writeDesign(d).toString()) }
+        // Al jalar el flexómetro llegan decenas de cambios por segundo: se escribe en otro hilo y solo el último
+        if (pending.put(d.id, d) == null) disk.execute {
+            pending.remove(d.id)?.let { last -> writeSafely(File(dir, "${last.id}.json")) { writeDesign(last).toString() } }
+        }
     }
 
     fun delete(id: String) {
         designs.removeAll { it.id == id }
-        File(dir, "$id.json").delete()
+        pending.remove(id)
+        disk.execute { File(dir, "$id.json").delete() }
+    }
+
+    /** Espera a que termine de escribirse lo pendiente (para las pruebas). */
+    internal fun flush() { disk.submit {}.get() }
+
+    /** Escribe en un archivo aparte y luego lo cambia de nombre: si el teléfono se apaga a la mitad, queda el anterior. */
+    private fun writeSafely(file: File, text: () -> String) {
+        runCatching {
+            val t = text()
+            val tmp = File(file.path + ".tmp")
+            tmp.writeText(t)
+            if (!tmp.renameTo(file)) { file.writeText(t); tmp.delete() }
+        }
     }
 
     /** Todos los proyectos y ajustes en un solo JSON para respaldar. */
@@ -131,7 +153,7 @@ class AppStore internal constructor(root: File) {
         val s = transform(settings.value)
         settings.value = s
         Units.state.value = LengthUnit.from(s.unit)
-        runCatching { settingsFile.writeText(writeSettings(s).toString()) }
+        writeSafely(settingsFile) { writeSettings(s).toString() }
     }
 
     companion object {

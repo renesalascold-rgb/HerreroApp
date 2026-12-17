@@ -260,6 +260,9 @@ private fun PlanTab(store: AppStore, design: Design, update: (Design, Boolean) -
     val selHw = design.hardware.firstOrNull { it.id == selectedId }
     val editing = selMember != null || selPanel != null || selHw != null
     val joints = remember(design, showWelds) { if (showWelds) weldJoints(design, profileOf) else null }
+    OnBack(placing || editing || big) {
+        if (placing) { ghost = null; activeSnap = -1 } else if (editing) selectedId = null else big = false
+    }
 
     Column(Modifier.fillMaxSize()) {
         // ---- Dibujo con sus controles encima
