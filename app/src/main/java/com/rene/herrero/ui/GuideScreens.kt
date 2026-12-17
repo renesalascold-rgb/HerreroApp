@@ -1,46 +1,34 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.rene.herrero.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.ui.text.style.TextOverflow
-import com.rene.herrero.R
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,57 +37,52 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.rene.herrero.R
 import com.rene.herrero.guide.Block
 import com.rene.herrero.guide.GuideContent
 import com.rene.herrero.guide.Process
+import com.rene.herrero.guide.Thickness
 import com.rene.herrero.guide.WeldSettings
 
 @Composable
 fun GuideScreen(onSection: (String) -> Unit, onAssistant: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Guía de soldadura", fontWeight = FontWeight.Bold) }, windowInsets = WindowInsets(0.dp))
+        ScreenTitle("Guía")
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(170.dp),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            columns = GridCells.Adaptive(152.dp),
+            contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 28.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item(key = "assistant", span = { GridItemSpan(maxLineSpan) }) {
-                Card(
-                    Modifier.fillMaxWidth().clickable(onClick = onAssistant),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                ) {
-                    Box(Modifier.fillMaxWidth().height(150.dp)) {
-                        Illustration(R.drawable.ill_guia_ajuste, Modifier.fillMaxSize(), fadeLeft = true)
-                        Column(Modifier.align(Alignment.CenterStart).padding(16.dp).fillMaxWidth(0.62f)) {
-                            Text("Asistente de ajuste", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Electrodo, amperaje o voltaje según tu soldadora y el grosor del perfil.",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Tag("Abrir", color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                Surface(onClick = onAssistant, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column {
+                        Photo(R.drawable.guia_ajuste, Modifier.fillMaxWidth().aspectRatio(2.1f), description = "Perillas de una soldadora")
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("¿A cuánto pongo la soldadora?", style = MaterialTheme.typography.headlineSmall)
+                                Text(
+                                    "Dinos con qué sueldas y qué tan grueso es el material.",
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(HIcons.Next, contentDescription = null, modifier = Modifier.padding(start = 12.dp).size(22.dp))
                         }
                     }
                 }
             }
             items(GuideContent.sections, key = { it.id }) { s ->
-                Card(Modifier.fillMaxWidth().clickable { onSection(s.id) }) {
-                    Illustration(guideImage(s.id), Modifier.fillMaxWidth().aspectRatio(1.8f))
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                        Text(s.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            s.summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { onSection(s.id) }) {
+                    Photo(Fotos.guia(s.id), Modifier.fillMaxWidth().aspectRatio(1.35f).clip(MaterialTheme.shapes.medium))
+                    Text(s.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+                    Text(s.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
                 }
             }
         }
@@ -107,29 +90,22 @@ fun GuideScreen(onSection: (String) -> Unit, onAssistant: () -> Unit) {
 }
 
 @Composable
-private fun BackBar(title: String, onBack: () -> Unit) {
-    TopAppBar(
-        title = { Text(title) },
-        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás") } },
-        windowInsets = WindowInsets(0.dp),
-    )
-}
-
-@Composable
 fun GuideDetailScreen(id: String, onBack: () -> Unit) {
     val s = GuideContent.byId(id)
     Column(Modifier.fillMaxSize()) {
-        BackBar(s?.title ?: "Guía", onBack)
+        BackBar("Guía", onBack)
         if (s == null) {
-            Text("Sección no encontrada", Modifier.padding(16.dp)); return@Column
+            EmptyState("Este tema no existe", "Regresa a la guía y elige otro.")
+            return@Column
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Illustration(guideImage(s.id), Modifier.fillMaxWidth().height(190.dp), fadeBottom = true)
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                Text(s.summary, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Photo(Fotos.guia(s.id), Modifier.fillMaxWidth().aspectRatio(1.6f))
+            Column(Modifier.padding(horizontal = Edge)) {
+                Text(s.title, style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(top = 18.dp))
+                Text(s.summary, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
                 s.blocks.forEach { BlockView(it) }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(32.dp))
         }
     }
 }
@@ -138,115 +114,128 @@ fun GuideDetailScreen(id: String, onBack: () -> Unit) {
 fun BlockView(b: Block) {
     when (b) {
         is Block.Heading -> SectionTitle(b.text)
-        is Block.Para -> Text(b.text, Modifier.padding(vertical = 4.dp))
-        is Block.Bullets -> Column(Modifier.padding(vertical = 4.dp)) {
-            b.items.forEach { item ->
-                Row(Modifier.padding(vertical = 3.dp)) {
-                    Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
-                    Text(item)
-                }
-            }
-        }
+        is Block.Para -> Text(b.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 6.dp))
+        is Block.Bullets -> Column(Modifier.padding(vertical = 4.dp)) { b.items.forEach { Bullet(it) } }
         is Block.Steps -> Column(Modifier.padding(vertical = 4.dp)) {
             b.items.forEachIndexed { i, item ->
-                Row(Modifier.padding(vertical = 4.dp)) {
-                    Text(
-                        "${i + 1}",
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary)
-                            .padding(horizontal = 8.dp, vertical = 1.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(item)
+                Row(Modifier.padding(vertical = 7.dp)) {
+                    Text("${i + 1}", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.width(34.dp))
+                    Text(item, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
-        is Block.Table -> Column(
-            Modifier.fillMaxWidth().padding(vertical = 6.dp).horizontalScroll(rememberScrollState()),
-        ) {
-            val colW = if (b.headers.size <= 2) 170.dp else 140.dp
-            Row(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                b.headers.forEach { h ->
-                    Text(h, Modifier.width(colW).padding(8.dp), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            b.rows.forEachIndexed { i, row ->
-                Row(Modifier.background(if (i % 2 == 0) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow)) {
-                    row.forEachIndexed { j, cell ->
-                        Text(
-                            cell,
-                            Modifier.width(colW).padding(8.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = if (j == 0) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    }
-                }
-            }
-        }
-        is Block.Tip -> Callout("💡", b.text, MaterialTheme.colorScheme.secondaryContainer)
-        is Block.Warning -> Callout("⚠️", b.text, Color(0xFF4A1F1F))
+        is Block.Table -> if (b.headers.size == 2) Definitions(b) else GuideTable(b)
+        is Block.Tip -> Note(b.text, Modifier.padding(vertical = 8.dp))
+        is Block.Warning -> Note(b.text, Modifier.padding(vertical = 8.dp), NoteKind.WARNING)
     }
 }
 
 @Composable
-private fun Callout(icon: String, text: String, color: Color) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(10.dp)).background(color).padding(12.dp),
-    ) {
-        Text(icon)
-        Spacer(Modifier.width(10.dp))
-        Text(text)
+private fun Bullet(text: String) {
+    Row(Modifier.padding(vertical = 5.dp)) {
+        Box(Modifier.padding(top = 9.dp).size(6.dp).background(MaterialTheme.colorScheme.onSurface))
+        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 14.dp))
     }
 }
 
+/** Tabla de dos columnas: término y significado, uno debajo del otro. */
+@Composable
+private fun Definitions(b: Block.Table) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        b.rows.forEachIndexed { i, row ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            Column(Modifier.padding(vertical = 12.dp)) {
+                Text(row[0], style = MaterialTheme.typography.titleLarge)
+                Text(row.getOrElse(1) { "" }, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+    }
+}
+
+/** Tabla de tres o más columnas que cabe a lo ancho, sin desplazarla de lado. */
+@Composable
+private fun GuideTable(b: Block.Table) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainer)) {
+        Row(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 6.dp)) {
+            b.headers.forEach { h -> Text(h, Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge) }
+        }
+        b.rows.forEachIndexed { i, row ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            Row(Modifier.padding(horizontal = 6.dp)) {
+                row.forEachIndexed { j, cell ->
+                    Text(
+                        cell, Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 10.dp),
+                        style = if (j == 0) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Punto de partida para la soldadora, según el proceso y el grosor del material. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AssistantScreen(onBack: () -> Unit) {
     var process by remember { mutableStateOf(Process.FLUX) }
     var thickness by remember { mutableStateOf(WeldSettings.thicknesses[2]) }
     val advice = WeldSettings.advice(process, thickness)
     Column(Modifier.fillMaxSize()) {
-        BackBar("Asistente de ajuste", onBack)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Illustration(
-                R.drawable.ill_guia_ajuste,
-                Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(16.dp)),
-            )
-            SectionTitle("¿Con qué sueldas?")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Process.values().forEach { p ->
-                    FilterChip(selected = process == p, onClick = { process = p }, label = { Text(p.label) })
+        BackBar("¿A cuánto pongo la soldadora?", onBack)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Edge)) {
+            SectionLabel("¿Con qué sueldas?")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Process.values().forEach { p -> Chip(p.label, process == p, { process = p }) }
+            }
+            SectionTitle("¿Qué tan grueso es?")
+            ThicknessPicker(thickness) { thickness = it }
+            Text(thickness.label.replace(" · ", ", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+
+            Panel(Modifier.padding(top = 20.dp), padding = 18.dp) {
+                // Lo primero que se mueve en la máquina va en grande
+                val main = advice.lines.firstOrNull { it.first == "Amperaje inicial" || it.first == "Voltaje / perilla" }
+                if (main != null) {
+                    Text(main.first, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(main.second, style = if (main.second.length < 12) MaterialTheme.typography.displayLarge else MaterialTheme.typography.headlineLarge)
+                    Spacer(Modifier.height(8.dp))
+                }
+                advice.lines.filter { it != main }.forEach { (k, v) ->
+                    Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    Text(k, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+                    Text(v, style = MaterialTheme.typography.titleMedium)
                 }
             }
-            SectionTitle("Grosor del material")
-            Picker("Espesor de pared o placa", WeldSettings.thicknesses, thickness, { it.label }, { thickness = it }, Modifier.fillMaxWidth())
-            SectionTitle("Punto de partida")
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                Column(Modifier.padding(14.dp).fillMaxWidth()) {
-                    advice.lines.forEach { (k, v) ->
-                        Row(Modifier.padding(vertical = 4.dp)) {
-                            Text(k, Modifier.widthIn(min = 120.dp, max = 140.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.width(8.dp))
-                            Text(v, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-            advice.warning?.let { Callout("⚠️", it, Color(0xFF4A1F1F)) }
-            SectionTitle("Consejos")
-            advice.tips.forEach { tip ->
-                Row(Modifier.padding(vertical = 3.dp)) {
-                    Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
-                    Text(tip)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
+            advice.warning?.let { Note(it, Modifier.padding(top = 12.dp), NoteKind.WARNING) }
+            SectionTitle("Para que salga bien")
+            advice.tips.forEach { Bullet(it) }
             Text(
-                "Son valores de referencia. Cada soldadora y cada marca de electrodo o alambre trae su tabla: úsala primero y prueba siempre en un sobrante del mismo perfil.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "Son valores para empezar. Tu soldadora y tu caja de electrodos o alambre traen su propia tabla: úsala primero y prueba en un sobrante del mismo perfil.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp, bottom = 32.dp),
             )
-            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** Grosores dibujados a escala entre sí, para compararlos a ojo con tu material. */
+@Composable
+private fun ThicknessPicker(selected: Thickness, onSelect: (Thickness) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        WeldSettings.thicknesses.forEach { t ->
+            val on = t.id == selected.id
+            val short = if (t.label.startsWith("Cal")) t.label.substringBefore(" (").replace("Cal", "cal") else t.label.substringBefore(" ")
+            Column(
+                Modifier.weight(1f).clip(MaterialTheme.shapes.small)
+                    .background(if (on) MaterialTheme.taller.tape else MaterialTheme.colorScheme.surfaceContainer)
+                    .selectable(on, role = Role.RadioButton) { onSelect(t) }.padding(vertical = 10.dp).semantics { contentDescription = t.label },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val ink = if (on) MaterialTheme.taller.onTape else MaterialTheme.colorScheme.onSurface
+                Canvas(Modifier.width(30.dp).height(46.dp)) {
+                    val h = (t.mm * 6).dp.toPx()
+                    drawRect(ink, Offset(0f, size.height - h), Size(size.width, h))
+                }
+                Text(short, style = MaterialTheme.typography.labelSmall, color = ink, textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
+            }
         }
     }
 }

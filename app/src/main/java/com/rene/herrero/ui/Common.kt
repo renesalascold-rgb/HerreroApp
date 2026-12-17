@@ -1,35 +1,45 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.rene.herrero.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Shapes
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.layout.fillMaxSize
-import com.rene.herrero.R
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,174 +51,349 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rene.herrero.model.Design
 import com.rene.herrero.model.Profile
+import com.rene.herrero.model.ProfileType
 import com.rene.herrero.model.fmt
+import kotlin.math.roundToInt
 
-val Orange = Color(0xFFFF8A3D)
+/** Margen lateral de todas las pantallas. */
+val Edge = 20.dp
 
-/**
- * Paleta "taller": grafito neutro (60 %), acero (30 %) y naranja de chispa solo para
- * la acción principal y lo seleccionado (10 %).
- */
-val HerreroColors = darkColorScheme(
-    primary = Orange,
-    onPrimary = Color(0xFF1B0D03),
-    primaryContainer = Color(0xFF2A2F35),
-    onPrimaryContainer = Color(0xFFF1F3F5),
-    secondary = Color(0xFFA9B6C3),
-    onSecondary = Color(0xFF12161A),
-    secondaryContainer = Color(0xFF2C343D),
-    onSecondaryContainer = Color(0xFFE3E9EF),
-    tertiary = Color(0xFFFFB27A),
-    onTertiary = Color(0xFF2A1404),
-    background = Color(0xFF111214),
-    onBackground = Color(0xFFECEDEF),
-    surface = Color(0xFF111214),
-    onSurface = Color(0xFFECEDEF),
-    surfaceVariant = Color(0xFF24272B),
-    onSurfaceVariant = Color(0xFF9CA3AB),
-    surfaceContainerLowest = Color(0xFF0B0C0D),
-    surfaceContainerLow = Color(0xFF16181A),
-    surfaceContainer = Color(0xFF1A1C1F),
-    surfaceContainerHigh = Color(0xFF1F2225),
-    surfaceContainerHighest = Color(0xFF272A2E),
-    outline = Color(0xFF3A3F45),
-    outlineVariant = Color(0xFF2A2E33),
-    error = Color(0xFFFF6B6B),
-)
+// ------------------------------------------------------------------ Encabezados
 
-private val Fira = androidx.compose.ui.text.font.FontFamily(
-    androidx.compose.ui.text.font.Font(R.font.fira_regular, FontWeight.Normal),
-    androidx.compose.ui.text.font.Font(R.font.fira_medium, FontWeight.Medium),
-    androidx.compose.ui.text.font.Font(R.font.fira_semibold, FontWeight.SemiBold),
-    androidx.compose.ui.text.font.Font(R.font.fira_bold, FontWeight.Bold),
-)
-
-/** Fira Sans: técnica y legible, con números tabulares para las medidas. */
-val HerreroType: androidx.compose.material3.Typography = run {
-    val base = androidx.compose.material3.Typography()
-    fun androidx.compose.ui.text.TextStyle.f(w: FontWeight? = null, ls: Double? = null) = copy(
-        fontFamily = Fira,
-        fontWeight = w ?: fontWeight,
-        letterSpacing = ls?.let { androidx.compose.ui.unit.TextUnit(it.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp) } ?: letterSpacing,
-        fontFeatureSettings = "tnum",
-    )
-    androidx.compose.material3.Typography(
-        displayLarge = base.displayLarge.f(FontWeight.Bold), displayMedium = base.displayMedium.f(FontWeight.Bold), displaySmall = base.displaySmall.f(FontWeight.Bold),
-        headlineLarge = base.headlineLarge.f(FontWeight.Bold, -0.5), headlineMedium = base.headlineMedium.f(FontWeight.Bold, -0.3), headlineSmall = base.headlineSmall.f(FontWeight.SemiBold, -0.2),
-        titleLarge = base.titleLarge.f(FontWeight.SemiBold, -0.2), titleMedium = base.titleMedium.f(FontWeight.SemiBold, 0.0), titleSmall = base.titleSmall.f(FontWeight.SemiBold, 0.0),
-        bodyLarge = base.bodyLarge.f(ls = 0.1), bodyMedium = base.bodyMedium.f(ls = 0.1), bodySmall = base.bodySmall.f(ls = 0.2),
-        labelLarge = base.labelLarge.f(FontWeight.SemiBold, 0.1), labelMedium = base.labelMedium.f(FontWeight.Medium, 0.3), labelSmall = base.labelSmall.f(FontWeight.Medium, 0.4),
-    )
+/** Título grande de las pantallas principales. */
+@Composable
+fun ScreenTitle(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        modifier.fillMaxWidth().padding(start = Edge, end = 8.dp, top = 10.dp, bottom = 6.dp).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f).semantics { heading() })
+        actions()
+    }
 }
 
-/** Encabezado de sección: pequeño, en mayúsculas y gris, para ordenar sin gritar. */
+/** Barra con flecha de regreso para pantallas de detalle. */
+@Composable
+fun BackBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, onTitle: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(HIcons.Back, contentDescription = "Regresar") }
+        Text(
+            title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+                .then(if (onTitle != null) Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClickLabel = "Cambiar nombre", onClick = onTitle) else Modifier)
+                .padding(horizontal = 6.dp, vertical = 10.dp).semantics { heading() },
+        )
+        actions()
+    }
+}
+
+/** Título de una sección dentro de la pantalla, con una acción opcional a la derecha. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text.uppercase(), style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
-        )
+    Row(modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
         action?.invoke()
     }
 }
 
-/** Dato grande con su etiqueta (resúmenes de cortes y tubos). */
 @Composable
-fun Metric(value: String, label: String, modifier: Modifier = Modifier, accent: Boolean = false) {
-    Column(
-        modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 12.dp, vertical = 10.dp),
+fun SectionTitle(text: String, modifier: Modifier = Modifier) = SectionLabel(text, modifier.padding(top = 14.dp))
+
+// ------------------------------------------------------------------ Botones
+
+/** La acción principal de la pantalla. Solo una a la vista: es la única en amarillo. */
+@Composable
+fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
+    Button(
+        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 52.dp), shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.taller.tape, contentColor = MaterialTheme.taller.onTape),
+    ) { ButtonLabel(text, icon) }
+}
+
+/** Acción secundaria. */
+@Composable
+fun SoftButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
+    Button(
+        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp), shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) { ButtonLabel(text, icon) }
+}
+
+@Composable
+private fun ButtonLabel(text: String, icon: ImageVector?) {
+    if (icon != null) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+    }
+    Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** Opción de una lista corta (filtros, dirección, material). */
+@Composable
+fun Chip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier.heightIn(min = 44.dp).clip(MaterialTheme.shapes.small)
+            .background(if (selected) cs.primary else cs.surfaceContainer)
+            .then(if (selected) Modifier else Modifier.border(1.dp, cs.outlineVariant, MaterialTheme.shapes.small))
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(value, style = MaterialTheme.typography.titleLarge, color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        val color = if (selected) cs.onPrimary else cs.onSurface
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(label, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1)
+    }
+}
+
+/** Interruptor de 2 a 4 posiciones (Foto / 3D, vistas del plano). */
+@Composable
+fun <T> Switcher(options: List<T>, selected: T, text: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = false) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier.clip(MaterialTheme.shapes.small).background(cs.surfaceContainer)
+            .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.small).padding(3.dp).selectableGroup(),
+    ) {
+        options.forEach { o ->
+            val on = o == selected
+            Box(
+                (if (fill) Modifier.weight(1f) else Modifier).heightIn(min = 40.dp).clip(MaterialTheme.shapes.extraSmall)
+                    .background(if (on) cs.primary else Color.Transparent)
+                    .selectable(on, role = Role.Tab, onClick = { onSelect(o) })
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(text(o), style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimary else cs.onSurfaceVariant, maxLines = 1) }
+        }
+    }
+}
+
+/** Sí / no con su explicación. Toda la fila se puede tocar. */
+@Composable
+fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, help: String = "") {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            if (help.isNotEmpty()) Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(
+            checked = checked, onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.taller.onTape, checkedTrackColor = MaterialTheme.taller.tape, checkedBorderColor = MaterialTheme.taller.tape,
+                uncheckedThumbColor = MaterialTheme.colorScheme.outline, uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+            ),
+        )
+    }
+}
+
+// ------------------------------------------------------------------ Superficies y datos
+
+/** Hoja de papel sobre la lámina: agrupa lo que va junto. */
+@Composable
+fun Panel(modifier: Modifier = Modifier, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(padding), content = content)
+    }
+}
+
+/** Dato grande con su etiqueta. */
+@Composable
+fun Metric(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(value, style = MaterialTheme.typography.headlineMedium, maxLines = 1)
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
     }
 }
 
-/** Tarjeta plana con borde fino: la superficie estándar de la app. */
+/** Fila de datos separados por una raya. */
 @Composable
-fun Panel(modifier: Modifier = Modifier, padding: androidx.compose.ui.unit.Dp = 16.dp, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    androidx.compose.material3.Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) { Column(Modifier.padding(padding), content = content) }
-}
-
-/** Tema de HerreroApp: úsalo alrededor de cualquier pantalla. */
-@Composable
-fun HerreroTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = HerreroColors, shapes = HerreroShapes, typography = HerreroType) {
-        androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground, content = content)
+fun MetricRow(items: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items.forEachIndexed { i, (v, l) ->
+            if (i > 0) Box(Modifier.width(1.dp).height(44.dp).background(MaterialTheme.colorScheme.outlineVariant).align(Alignment.CenterVertically))
+            Metric(v, l, Modifier.weight(1f))
+        }
     }
 }
 
-val HerreroShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(26.dp),
+/** Renglón "concepto … valor". */
+@Composable
+fun Stat(label: String, value: String, strong: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = if (strong) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium)
+        Text(value, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** Etiqueta chica con ícono, para las fotos del catálogo. */
+@Composable
+fun Tag(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    Row(
+        modifier.clip(MaterialTheme.shapes.extraSmall).background(MaterialTheme.taller.onTile.copy(alpha = 0.86f)).padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(5.dp))
+        }
+        Text(text, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
+    }
+}
+
+/** Cuadrito con la letra de la pieza, del mismo color que en el dibujo. */
+@Composable
+fun LetterBadge(letter: String, color: Color, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    val ink = if (color.luminance() > 0.25f) Color(0xFF16191C) else Color(0xFFF0F2F3)
+    Box(modifier.size(34.dp).clip(MaterialTheme.shapes.extraSmall).background(color), contentAlignment = Alignment.Center) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+        else Text(letter, style = MaterialTheme.typography.titleLarge, color = ink, maxLines = 1)
+    }
+}
+
+enum class NoteKind { TIP, WARNING, INFO }
+
+/** Aviso dentro del contenido: consejo, peligro o dato. */
+@Composable
+fun Note(text: String, modifier: Modifier = Modifier, kind: NoteKind = NoteKind.TIP) {
+    val cs = MaterialTheme.colorScheme
+    val (bg, fg, icon) = when (kind) {
+        NoteKind.TIP -> Triple(cs.surfaceContainerHighest, cs.onSurface, HIcons.Tip)
+        NoteKind.WARNING -> Triple(cs.tertiaryContainer, cs.onTertiaryContainer, HIcons.Warning)
+        NoteKind.INFO -> Triple(cs.surfaceContainerHighest, cs.onSurface, HIcons.Tip)
+    }
+    Row(modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(bg).padding(14.dp)) {
+        Icon(icon, contentDescription = when (kind) { NoteKind.WARNING -> "Cuidado"; else -> "Consejo" }, tint = fg, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = fg)
+    }
+}
+
+/** Pantalla o lista vacía: qué falta y qué hacer. */
+@Composable
+fun EmptyState(title: String, text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    Column(modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 32.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(6.dp))
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (action != null) {
+            Spacer(Modifier.height(16.dp))
+            action()
+        }
+    }
+}
+
+/** Línea de avance en tramos, uno por paso (o continua si son muchos). */
+@Composable
+fun Progress(done: Int, total: Int, modifier: Modifier = Modifier) {
+    val on = MaterialTheme.taller.tape
+    val off = MaterialTheme.colorScheme.outlineVariant
+    Canvas(modifier.fillMaxWidth().height(6.dp)) {
+        if (total <= 0) return@Canvas
+        val gap = if (total <= 24) 3.dp.toPx() else 0f
+        val w = (size.width - gap * (total - 1)) / total
+        for (i in 0 until total) {
+            drawRect(
+                if (i < done) on else off,
+                topLeft = androidx.compose.ui.geometry.Offset(i * (w + gap), 0f),
+                size = androidx.compose.ui.geometry.Size(w + if (gap == 0f) 0.5f else 0f, size.height),
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Imágenes
+
+/** Foto que llena su espacio. [description] vacía = decorativa. */
+@Composable
+fun Photo(res: Int, modifier: Modifier = Modifier, description: String? = null, alignment: Alignment = Alignment.Center) {
+    Image(painterResource(res), contentDescription = description, contentScale = ContentScale.Crop, alignment = alignment, modifier = modifier)
+}
+
+/** El diseño dibujado en 3D, sin cotas. [onTile] lo dibuja siempre claro, para ir junto a las fotos. */
+@Composable
+fun DesignThumb(
+    design: Design,
+    profileOf: (String) -> Profile,
+    modifier: Modifier = Modifier,
+    view: PlanView = PlanView.ISO,
+    camera: Camera = Camera(),
+    onTile: Boolean = false,
+) {
+    val density = LocalDensity.current.density
+    val dark = MaterialTheme.taller.dark && !onTile
+    Canvas(modifier) {
+        drawIntoCanvas { c ->
+            PlanRenderer.draw(
+                c.nativeCanvas, 0f, 0f, size.width, size.height, design, profileOf,
+                view, camera, null, PlanStyle.screen(density, dark), showDims = false,
+            )
+        }
+    }
+}
+
+/** La punta de un perfil, a escala de [size]. */
+@Composable
+fun SectionIcon(profile: Profile, modifier: Modifier = Modifier, size: Dp = 34.dp) {
+    val density = LocalDensity.current.density
+    val dark = MaterialTheme.taller.dark
+    Canvas(modifier.size(size)) {
+        drawIntoCanvas { c ->
+            val s = this.size.width
+            TubeRenderer.drawSection(c.nativeCanvas, s / 2, s / 2, s * 0.86f, profile, TubeStyle.screen(density, dark))
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Campos
+
+@Composable
+fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+    focusedLabelColor = MaterialTheme.colorScheme.onSurface,
 )
 
-/** Ilustración de cada tema de la guía (dibujadas en art/illustrations.py). */
-fun guideImage(id: String): Int = when (id) {
-    "seguridad" -> R.drawable.ill_guia_seguridad
-    "procesos" -> R.drawable.ill_guia_procesos
-    "electrodos" -> R.drawable.ill_guia_electrodos
-    "tecnica" -> R.drawable.ill_guia_tecnica
-    "armado" -> R.drawable.ill_guia_armado
-    "minimalista" -> R.drawable.ill_guia_minimalista
-    "acabado" -> R.drawable.ill_guia_acabado
-    "herramientas" -> R.drawable.ill_guia_herramientas
-    "mecanismos" -> R.drawable.ill_guia_mecanismos
-    "glosario" -> R.drawable.ill_guia_glosario
-    else -> R.drawable.ill_guia_ajuste
-}
-
-/** Imagen recortada con un degradado que se funde con el fondo (abajo o a la izquierda). */
+/** Campo de texto de una línea con su etiqueta. */
 @Composable
-fun Illustration(res: Int, modifier: Modifier = Modifier, fadeBottom: Boolean = false, fadeLeft: Boolean = false) {
-    Box(modifier) {
-        Image(
-            painter = painterResource(res),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        val bg = MaterialTheme.colorScheme.background
-        if (fadeBottom) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to bg)))
-        }
-        if (fadeLeft) {
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to bg.copy(alpha = 0.92f), 0.55f to Color.Transparent)))
-        }
-    }
-}
-
-/** Etiqueta redonda pequeña. */
-@Composable
-fun Tag(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
-        modifier = modifier.background(color, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+fun TextInput(label: String, value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier, singleLine: Boolean = true) {
+    OutlinedTextField(
+        value = value, onValueChange = onValue, label = { Text(label) }, singleLine = singleLine,
+        shape = MaterialTheme.shapes.small, colors = fieldColors(), modifier = modifier.fillMaxWidth(),
     )
 }
 
-/** Campo numérico que no pelea con lo que el usuario va escribiendo. */
 /**
  * Campo numérico que no pelea con lo que el usuario va escribiendo.
  * Con [suffix] = "mm" es una medida: [value] llega en mm, se muestra y se escribe
  * en la unidad elegida (cm por defecto) y [onValue] regresa mm.
+ * Con [blankZero] un 0 se ve vacío (precios sin capturar).
  */
 @Composable
 fun NumberField(
@@ -217,11 +402,14 @@ fun NumberField(
     onValue: (Double) -> Unit,
     modifier: Modifier = Modifier,
     suffix: String = "mm",
+    prefix: String = "",
+    blankZero: Boolean = false,
+    placeholder: String = "",
 ) {
     val isLength = suffix == "mm"
     val u = Units.unit
-    fun shown(v: Double) = if (isLength) Units.editText(v, u) else fmt(v)
-    fun parse(s: String): Double? = s.replace(',', '.').toDoubleOrNull()?.let { if (isLength) Units.toMm(it, u) else it }
+    fun shown(v: Double) = if (blankZero && v == 0.0) "" else if (isLength) Units.editText(v, u) else fmt(v)
+    fun parse(s: String): Double? = if (blankZero && s.isBlank()) 0.0 else s.replace(',', '.').toDoubleOrNull()?.let { if (isLength) Units.toMm(it, u) else it }
     var text by remember(u) { mutableStateOf(shown(value)) }
     LaunchedEffect(value, u) {
         val p = parse(text)
@@ -234,28 +422,19 @@ fun NumberField(
             parse(s)?.let(onValue)
         },
         label = if (label.isNotEmpty()) ({ Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null,
+        prefix = if (prefix.isNotEmpty()) ({ Text(prefix) }) else null,
         suffix = if (suffix.isNotEmpty()) ({ Text(if (isLength) u.suffix else suffix) }) else null,
+        placeholder = if (placeholder.isNotEmpty()) ({ Text(placeholder, maxLines = 1) }) else null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         textStyle = MaterialTheme.typography.titleMedium,
         shape = MaterialTheme.shapes.small,
-        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+        colors = fieldColors(),
         modifier = modifier,
     )
 }
 
-/** Ajusta un valor del deslizador a pasos cómodos: enteros, 1 mm o 10 mm según el rango. */
-fun snapValue(v: Double, min: Double, max: Double, integer: Boolean): Double = when {
-    integer -> Math.round(v).toDouble()
-    max - min > 600 -> Math.round(v / 10.0) * 10.0
-    else -> Math.round(v).toDouble()
-}.coerceIn(min, max)
-
-/** Medida con deslizador y campo para escribir el valor exacto. */
+/** El control que le toca a cada parámetro: flexómetro para medidas, contador para cantidades, barra para porcentajes. */
 @Composable
 fun ParamSlider(
     label: String,
@@ -268,32 +447,33 @@ fun ParamSlider(
     integer: Boolean = false,
     help: String = "",
 ) {
-    Column(modifier.padding(vertical = 2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            NumberField(
-                "", value, { v -> if (v in min..max) onValue(v) },
-                Modifier.width(if (integer) 92.dp else 112.dp), suffix = unit,
-            )
-        }
-        androidx.compose.material3.Slider(
-            value = value.toFloat().coerceIn(min.toFloat(), max.toFloat()),
-            onValueChange = { onValue(snapValue(it.toDouble(), min, max, integer)) },
-            valueRange = min.toFloat()..max.toFloat(),
-            steps = if (integer) ((max - min).toInt().coerceIn(0, 30) - 1).coerceAtLeast(0) else 0,
-            colors = androidx.compose.material3.SliderDefaults.colors(
-                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                activeTickColor = MaterialTheme.colorScheme.onPrimary,
-                inactiveTickColor = MaterialTheme.colorScheme.outline,
-            ),
-        )
-        if (help.isNotEmpty()) {
-            Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    when {
+        integer -> Contador(label, value.roundToInt(), min.roundToInt(), max.roundToInt(), { onValue(it.toDouble()) }, modifier, help)
+        unit == "mm" -> Flexometro(label, value, min, max, onValue, modifier, help)
+        else -> Column(modifier.padding(vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text("${value.roundToInt()} $unit", style = MaterialTheme.typography.headlineSmall)
+            }
+            PlainSlider(value.toFloat(), { onValue(it.roundToInt().toDouble()) }, min.toFloat()..max.toFloat())
+            if (help.isNotEmpty()) Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** Selector simple con menú desplegable. */
+/** Barra deslizable sencilla (porcentajes, separar piezas). */
+@Composable
+fun PlainSlider(value: Float, onValue: (Float) -> Unit, range: ClosedFloatingPointRange<Float> = 0f..1f, modifier: Modifier = Modifier) {
+    Slider(
+        value = value.coerceIn(range.start, range.endInclusive), onValueChange = onValue, valueRange = range, modifier = modifier,
+        colors = SliderDefaults.colors(
+            thumbColor = MaterialTheme.colorScheme.onSurface, activeTrackColor = MaterialTheme.taller.tape,
+            inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
+    )
+}
+
+/** Selector con menú desplegable. [lead] dibuja algo a la izquierda de cada opción. */
 @Composable
 fun <T> Picker(
     label: String,
@@ -302,60 +482,68 @@ fun <T> Picker(
     text: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    detail: ((T) -> String)? = null,
+    lead: (@Composable (T) -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (label.isNotEmpty()) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+        }
         Box {
-            OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(text(selected), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+            Surface(
+                onClick = { open = true }, shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (lead != null) { lead(selected); Spacer(Modifier.width(12.dp)) }
+                    Column(Modifier.weight(1f)) {
+                        Text(text(selected), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (detail != null) {
+                            Text(detail(selected), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Icon(HIcons.Down, contentDescription = null, modifier = Modifier.size(20.dp))
                 }
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                 options.forEach { o ->
-                    DropdownMenuItem(text = { Text(text(o)) }, onClick = { onSelect(o); open = false })
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(text(o), style = MaterialTheme.typography.titleSmall)
+                                if (detail != null) Text(detail(o), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        leadingIcon = if (lead != null) ({ lead(o) }) else null,
+                        trailingIcon = if (o == selected) ({ Icon(HIcons.Check, contentDescription = "Elegido", modifier = Modifier.size(20.dp)) }) else null,
+                        onClick = { onSelect(o); open = false },
+                    )
                 }
             }
         }
     }
 }
 
+/** Perfil de acero con el dibujo de su punta. */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    SectionLabel(text, modifier.padding(top = 10.dp, bottom = 4.dp))
-}
+fun ProfilePicker(label: String, options: List<Profile>, selected: Profile, onSelect: (Profile) -> Unit, modifier: Modifier = Modifier) =
+    Picker(label, options, selected, { it.name }, onSelect, modifier, detail = { profileDesc(it) }, lead = { SectionIcon(it, size = 28.dp) })
 
-/** Miniatura del diseño en 3D, sin cotas. */
-@Composable
-fun DesignThumb(
-    design: Design,
-    profileOf: (String) -> Profile,
-    modifier: Modifier = Modifier,
-    view: PlanView = PlanView.ISO,
-    camera: Camera = Camera(),
-) {
-    val density = LocalDensity.current.density
-    Canvas(modifier) {
-        drawIntoCanvas { c ->
-            PlanRenderer.draw(
-                c.nativeCanvas, 0f, 0f, size.width, size.height, design, profileOf,
-                view, camera, null, PlanStyle.screen(density), showDims = false,
-            )
-        }
-    }
-}
+// ------------------------------------------------------------------ Formatos
 
 fun money(v: Double): String = "$" + String.format(java.util.Locale.US, "%,.2f", v)
 fun kg(v: Double): String = String.format(java.util.Locale.US, "%.1f kg", v)
 fun meters(mm: Double): String = if (Units.unit == LengthUnit.IN) String.format(java.util.Locale.US, "%.1f ft", mm / 304.8)
-    else String.format(java.util.Locale.US, "%.2f m", mm / 1000.0)
+    else if (mm % 1000.0 == 0.0) "${(mm / 1000).roundToInt()} m" else String.format(java.util.Locale.US, "%.2f m", mm / 1000.0)
+
+/** "1 tubo", "3 tubos". */
+fun count(n: Int, one: String, many: String = one + "s"): String = "$n ${if (n == 1) one else many}"
 
 /** Descripción de un perfil con la medida exterior en la unidad elegida y la pared en mm (como se vende). */
-fun profileDesc(p: com.rene.herrero.model.Profile): String = when (p.type) {
-    com.rene.herrero.model.ProfileType.SOLERA -> "${Units.len(p.a)} × ${fmt(p.t)} mm"
-    com.rene.herrero.model.ProfileType.CUADRADO_SOLIDO, com.rene.herrero.model.ProfileType.REDONDO_SOLIDO -> Units.len(p.a)
-    com.rene.herrero.model.ProfileType.PTR_CUADRADO, com.rene.herrero.model.ProfileType.TUBO_REDONDO -> "${Units.len(p.a)}, pared ${fmt(p.t)} mm"
+fun profileDesc(p: Profile): String = when (p.type) {
+    ProfileType.SOLERA -> "${Units.len(p.a)} × ${fmt(p.t)} mm"
+    ProfileType.CUADRADO_SOLIDO, ProfileType.REDONDO_SOLIDO -> Units.len(p.a)
+    ProfileType.PTR_CUADRADO, ProfileType.TUBO_REDONDO -> "${Units.len(p.a)}, pared ${fmt(p.t)} mm"
     else -> "${Units.num(p.a)} × ${Units.len(p.bb)}, pared ${fmt(p.t)} mm"
 }

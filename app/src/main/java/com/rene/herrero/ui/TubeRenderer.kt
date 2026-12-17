@@ -14,12 +14,12 @@ import com.rene.herrero.model.fmt
 import kotlin.math.max
 import kotlin.math.min
 
-/** Colores de los grupos de corte (A, B, C…). Sin naranja: ese es para la pieza seleccionada. */
+/** Colores de los grupos de corte (A, B, C…). Sin amarillo: ese es para la pieza seleccionada. */
 object TubeColors {
     private val palette = intArrayOf(
-        0xFF4DB6AC.toInt(), 0xFF64B5F6.toInt(), 0xFFBA68C8.toInt(), 0xFFAED581.toInt(),
-        0xFFF06292.toInt(), 0xFFFFD54F.toInt(), 0xFF4DD0E1.toInt(), 0xFF9575CD.toInt(),
-        0xFF81C784.toInt(), 0xFFE57373.toInt(), 0xFF7986CB.toInt(), 0xFFDCE775.toInt(),
+        0xFF7DBCCB.toInt(), 0xFFEFA766.toInt(), 0xFF93BF83.toInt(), 0xFFC6A0D4.toInt(),
+        0xFFE59089.toInt(), 0xFF8FAAE3.toInt(), 0xFFC3B08F.toInt(), 0xFF62BFA4.toInt(),
+        0xFFDB94B8.toInt(), 0xFFAEB96A.toInt(), 0xFFA3AEB8.toInt(), 0xFFD3A0A0.toInt(),
     )
     fun of(index: Int): Int = palette[((index % palette.size) + palette.size) % palette.size]
 }
@@ -29,7 +29,7 @@ class TubeSeg(val id: String, val x0: Float, val y0: Float, val x1: Float, val y
     fun contains(x: Float, y: Float) = x in x0..x1 && y in y0..y1
 }
 
-/** Colores del dibujo de tubos para pantalla o para papel. */
+/** Colores del dibujo de tubos para pantalla o para papel. [inside] = lo que se ve a través del hueco de una punta. */
 class TubeStyle(
     val steel: Int,
     val edge: Int,
@@ -38,11 +38,15 @@ class TubeStyle(
     val dimText: Int,
     val selected: Int,
     val unit: Float,
+    val inside: Int = hole,
 ) {
     companion object {
-        fun screen(unit: Float) = TubeStyle(
-            steel = 0xFF7D868F.toInt(), edge = 0xFF15181B.toInt(), hole = 0xFF0C0C0C.toInt(),
-            text = 0xFF101010.toInt(), dimText = 0xFFBDBDBD.toInt(), selected = 0xFFFF7A1A.toInt(), unit = unit,
+        fun screen(unit: Float, dark: Boolean = false) = if (dark) TubeStyle(
+            steel = 0xFF8B959E.toInt(), edge = 0xFF0F1214.toInt(), hole = 0xFF0C0E10.toInt(),
+            text = 0xFF101214.toInt(), dimText = 0xFFC3CCD3.toInt(), selected = 0xFFFFC629.toInt(), unit = unit, inside = 0xFF1B1F22.toInt(),
+        ) else TubeStyle(
+            steel = 0xFFAEB7BD.toInt(), edge = 0xFF1C2226.toInt(), hole = 0xFF23292D.toInt(),
+            text = 0xFF16191C.toInt(), dimText = 0xFF545E66.toInt(), selected = 0xFFFFC629.toInt(), unit = unit, inside = 0xFFFFFFFF.toInt(),
         )
         fun print(unit: Float) = TubeStyle(
             steel = 0xFFB9C0C7.toInt(), edge = 0xFF222222.toInt(), hole = 0xFF444444.toInt(),
@@ -52,6 +56,10 @@ class TubeStyle(
 }
 
 object TubeRenderer {
+    /** Misma letra que las cotas del plano. */
+    var typeface: android.graphics.Typeface? = null
+        set(value) { field = value; text.typeface = value }
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true }
@@ -88,7 +96,7 @@ object TubeRenderer {
                 c.drawCircle(cx, cy, w / 2, fill)
                 c.drawCircle(cx, cy, w / 2, stroke)
                 if (p.type == ProfileType.TUBO_REDONDO) {
-                    fill.color = st.hole
+                    fill.color = st.inside
                     c.drawCircle(cx, cy, (w / 2 - t).coerceAtLeast(1f), fill)
                 }
             }
@@ -109,7 +117,7 @@ object TubeRenderer {
                 c.drawRect(l, tp, r, b, fill)
                 c.drawRect(l, tp, r, b, stroke)
                 if (isHollow(p)) {
-                    fill.color = st.hole
+                    fill.color = st.inside
                     c.drawRect(l + t, tp + t, r - t, b - t, fill)
                 }
             }
@@ -167,7 +175,7 @@ object TubeRenderer {
         // Piezas
         val segs = ArrayList<TubeSeg>()
         text.textAlign = Paint.Align.CENTER
-        text.textSize = min(11.5f * u, fh * 0.62f)
+        text.textSize = min(14f * u, fh * 0.7f)
         var x = x0
         stroke.strokeWidth = 0.8f * u
         var selectedPath: Path? = null
@@ -235,10 +243,10 @@ object TubeRenderer {
             }
             c.restore()
             val left2 = bar.leftover
-            val msg = if (left2 >= USEFUL_LEFTOVER) "sobra ${Units.len(left2)}" else "${Units.num(left2)} ✕"
-            text.textSize = min(10.5f * u, fh * 0.6f)
+            val msg = if (left2 >= USEFUL_LEFTOVER) "sobra ${Units.len(left2)}" else "desperdicio"
+            text.textSize = min(13f * u, fh * 0.66f)
             if (text.measureText(msg) < xEnd - x - 6 * u) {
-                text.color = if (round) st.text else lighten(st.steel, 0.85f)
+                text.color = st.text
                 c.drawText(msg, (x + xEnd) / 2, (faceTop + faceBot) / 2 + text.textSize * 0.36f, text)
             }
         }

@@ -96,7 +96,7 @@ class Scene3D(
             add(Piece(m.id, node, c, Kind.STEEL, steel))
         }
         for (pl in design.panels) {
-            val col = Color(PlanRenderer.materialColor(pl.material) ?: 0xFFB9844F.toInt()).copy(alpha = 1f)
+            val col = Color(PlanRenderer.materialColor(pl.material) ?: 0xFFD3A76D.toInt()).copy(alpha = 1f)
             val c = center(pl.box)
             val node = CubeNode(engine, size = size(pl.box), center = Position(0f, 0f, 0f), materialInstance = material(col, Kind.PANEL))
             node.position = c
@@ -144,9 +144,9 @@ class Scene3D(
         }
     }
 
-    /** Puntos de soldadura (esferitas amarillas), apagados al inicio. */
+    /** Puntos de soldadura (esferitas naranjas), apagados al inicio. */
     val welds: List<Node> = weldJoints(design, profileOf).map { j ->
-        SphereNode(engine, radius = 0.008f, center = Position(0f, 0f, 0f), materialInstance = material(Color(0xFFFFD54F), Kind.HARDWARE)).apply {
+        SphereNode(engine, radius = 0.008f, center = Position(0f, 0f, 0f), materialInstance = material(Color(0xFFFF6A1F), Kind.HARDWARE)).apply {
             position = Position(((j.x - cx) / 1000).toFloat(), ((j.z - z0) / 1000).toFloat(), (-(j.y - cy) / 1000).toFloat())
             isVisible = false
             isTouchable = false
@@ -175,7 +175,7 @@ class Scene3D(
             p.node.position = Position(c.x + (c.x - mid.x) * k, c.y + (c.y - mid.y) * k, c.z + (c.z - mid.z) * k)
             val color = when {
                 selected == null -> p.baseColor
-                p.id == selected -> Color(0xFFFF7A1A)
+                p.id == selected -> Color(0xFFFFC629)
                 else -> p.baseColor.copy(alpha = 0.18f)
             }
             (p.node as? io.github.sceneview.node.RenderableNode)?.materialInstance = material(color, p.kind)
@@ -183,7 +183,7 @@ class Scene3D(
                 node.materialInstance = material(
                     when {
                         selected == null -> base
-                        p.id == selected -> Color(0xFFFF7A1A)
+                        p.id == selected -> Color(0xFFFFC629)
                         else -> base.copy(alpha = 0.18f)
                     },
                     kind,

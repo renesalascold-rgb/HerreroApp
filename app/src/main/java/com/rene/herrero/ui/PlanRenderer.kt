@@ -145,6 +145,8 @@ class RenderOptions(
     val welds: List<WeldJoint>? = null,
     val dims3d: Boolean = false,
     val seeThrough: Boolean = false,
+    /** Cotas 3D sin achicar el mueble (para que coincida con su foto). */
+    val tight: Boolean = false,
 )
 
 object PlanRenderer {
@@ -312,7 +314,7 @@ object PlanRenderer {
         val c0 = cos(HOME.yaw.toDouble()); val s0 = -sin(HOME.yaw.toDouble())
         val projW = (b.sx * c0 + b.sy * s0).coerceAtLeast(1.0)
         val projH = (b.sz * cos(HOME.pitch.toDouble()) + (b.sx * s0 + b.sy * c0) * sin(HOME.pitch.toDouble())).coerceAtLeast(1.0)
-        val margin = if (opts.dims3d) 0.15 else 0.09
+        val margin = if (opts.dims3d && !opts.tight) 0.15 else 0.09
         val fit = min(w * (1 - 2 * margin) / projW, h * (1 - 2 * margin) / projH)
         val scale = min(fit, min(w, h) * 1.25 / diag) * cam.zoom
         val ox = left + w / 2 + cam.panX

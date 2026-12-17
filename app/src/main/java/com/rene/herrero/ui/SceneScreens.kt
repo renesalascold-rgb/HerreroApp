@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.rene.herrero.ui
 
 import android.Manifest
@@ -8,34 +6,23 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -79,7 +66,7 @@ import io.github.sceneview.rememberOnGestureListener
 import io.github.sceneview.rememberView
 import kotlinx.coroutines.delay
 
-private enum class CamPreset(val label: String) { ISO("Isométrica"), FRONT("Frente"), SIDE("Lado"), TOP("Arriba") }
+private enum class CamPreset(val label: String) { ISO("3D"), FRONT("Frente"), SIDE("Lado"), TOP("Arriba") }
 
 /** Visor 3D realista (SceneView/Filament): material de acero y madera, luz y sombras. */
 @Composable
@@ -114,11 +101,7 @@ fun RealisticViewerScreen(store: AppStore, designId: String, onBack: () -> Unit,
     val ar = rememberArAvailability()
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("Vista realista · ${design.name}") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás") } },
-            windowInsets = WindowInsets(0.dp),
-        )
+        BackBar(design.name, onBack)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             // La cámara en órbita se crea solo al cambiar de vista (no al tocar piezas)
             val manipulator = remember(preset, resetTick) { io.github.sceneview.SceneView.createDefaultCameraManipulator(home, target) }
@@ -134,43 +117,28 @@ fun RealisticViewerScreen(store: AppStore, designId: String, onBack: () -> Unit,
                     onSingleTapConfirmed = { _, node -> selected = scene3d.idOf(node) },
                 ),
             )
-            // Ayuda de gestos
-            Text(
-                "Arrastra para girar · pellizca para zoom · dos dedos para mover · toca una pieza",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color(0x99000000)).padding(6.dp),
-            )
             Text(
                 "${Units.num(lx * 1000.0)} × ${Units.num(ly * 1000.0)} × ${Units.len(lz * 1000.0)}",
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
-                    .background(Color(0xAA111111), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                color = Color.White, style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                    .background(Color(0xCC16191C), MaterialTheme.shapes.extraSmall).padding(horizontal = 10.dp, vertical = 6.dp),
             )
             selected?.let { id -> PieceCard(store, design, id, Modifier.align(Alignment.BottomEnd).padding(10.dp)) { selected = null } }
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            CamPreset.values().forEach { p -> FilterChip(selected = preset == p, onClick = { preset = p; resetTick++ }, label = { Text(p.label) }) }
-            FilterChip(selected = false, onClick = { resetTick++ }, label = { Text("Centrar") })
-            FilterChip(selected = welds, onClick = { welds = !welds }, label = { Text("Soldaduras") })
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Explosionada", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(92.dp))
-            Slider(value = explode, onValueChange = { explode = it }, modifier = Modifier.weight(1f))
-        }
-        if (ar.supported) {
-            Button(onClick = onAr, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) { Text("Ver en mi cuarto (realidad aumentada)") }
-        } else if (ar.checked && ar.reason.isNotEmpty()) {
+        Column(Modifier.padding(horizontal = Edge, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Switcher(CamPreset.values().toList(), preset, { it.label }, { preset = it; resetTick++ }, Modifier.fillMaxWidth(), fill = true)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Separar piezas", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 14.dp))
+                PlainSlider(explode, { explode = it }, modifier = Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Chip("Soldaduras", welds, { welds = !welds }, icon = HIcons.Spark)
+                if (ar.supported) MainButton("Ver en mi cuarto", onAr, Modifier.weight(1f), icon = HIcons.Room)
+            }
             Text(
-                ar.reason,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                if (ar.checked && !ar.supported && ar.reason.isNotEmpty()) ar.reason
+                else "Arrastra para girar y toca una pieza para ver sus medidas.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -182,11 +150,11 @@ private fun PieceCard(store: AppStore, design: Design, id: String, modifier: Mod
     val m = design.members.firstOrNull { it.id == id }
     val p = design.panels.firstOrNull { it.id == id }
     val h = design.hardware.firstOrNull { it.id == id }
-    Card(modifier.width(240.dp), colors = CardDefaults.cardColors(containerColor = Color(0xEE1E1E1E))) {
-        Column(Modifier.padding(12.dp)) {
+    Surface(modifier.width(250.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(start = 14.dp, bottom = 14.dp, end = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(m?.name ?: p?.name ?: h?.name ?: "", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = onClose) { Text("✕") }
+                Text(m?.name ?: p?.name ?: h?.name ?: "", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = onClose) { Icon(HIcons.Close, contentDescription = "Cerrar", modifier = Modifier.size(20.dp)) }
             }
             when {
                 m != null -> {
@@ -264,7 +232,7 @@ fun ArRoomScreen(store: AppStore, designId: String, onBack: () -> Unit) {
             else -> ArContent(store, design)
         }
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0x88000000), RoundedCornerShape(50))) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás", tint = Color.White)
+            Icon(HIcons.Back, contentDescription = "Regresar", tint = Color.White)
         }
     }
 }
@@ -275,7 +243,7 @@ private fun CenterMessage(text: String, button: String?, onClick: () -> Unit) {
         Text(text, color = Color.White, textAlign = TextAlign.Center)
         if (button != null) {
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onClick) { Text(button) }
+            MainButton(button, onClick)
         }
     }
 }
@@ -351,7 +319,7 @@ private fun ArContent(store: AppStore, design: Design) {
                 when {
                     failMsg != null -> failMsg!!
                     failure != null -> "Mueve el teléfono despacio: hay poca luz o poca textura."
-                    placed != null -> "Arrastra para mover · gira con dos dedos"
+                    placed != null -> "Arrastra para moverlo y gíralo con dos dedos"
                     planeFound -> "Toca el piso donde quieras poner el mueble"
                     else -> "Apunta al piso y mueve el teléfono despacio para detectarlo"
                 },
@@ -362,14 +330,14 @@ private fun ArContent(store: AppStore, design: Design) {
         }
         Column(Modifier.align(Alignment.BottomCenter).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                "${design.name} · ${Units.num(lx * 1000.0)} × ${Units.num(ly * 1000.0)} × ${Units.len(lz * 1000.0)} (escala real)",
+                "${design.name}, ${Units.num(lx * 1000.0)} × ${Units.num(ly * 1000.0)} × ${Units.len(lz * 1000.0)} en tamaño real",
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.background(Color(0xAA111111), RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
             )
             if (placed != null) {
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = {
+                MainButton("Quitar y volver a colocar", onClick = {
                     placed?.let { a ->
                         scene3d.pieces.forEach { it.node.parent = null }
                         childNodes -= a
@@ -377,7 +345,7 @@ private fun ArContent(store: AppStore, design: Design) {
                         a.destroy()
                     }
                     placed = null
-                }) { Text("Quitar y volver a colocar") }
+                })
             }
         }
     }

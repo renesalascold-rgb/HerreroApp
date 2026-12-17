@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-
 package com.rene.herrero.ui
 
 import android.content.Context
@@ -7,12 +5,8 @@ import android.content.Intent
 import android.graphics.Paint
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,16 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,13 +29,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,6 +76,10 @@ fun sharePlanPdf(context: Context, design: Design, store: AppStore) {
     }.onFailure { Toast.makeText(context, "No se pudo compartir: ${it.message}", Toast.LENGTH_LONG).show() }
 }
 
+/**
+ * Pestaña "Cortes": la lista para ir tachando en el taller, cómo salen los tableros de la hoja,
+ * los herrajes que faltan y el PDF para la herrería.
+ */
 @Composable
 fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: () -> Unit, onToggleCut: (String) -> Unit) {
     val settings = store.settings.value
@@ -101,158 +93,83 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: ()
         SheetPacker.plan(design, settings.sheetLength, settings.sheetWidth, settings.saw, settings.grain)
     }
     if (design.members.isEmpty() && design.panels.isEmpty()) {
-        Text("Agrega barras o tableros en el plano para ver el plano de cortes.", Modifier.padding(24.dp))
+        EmptyState("Todavía no hay nada que cortar", "Agrega barras o tableros en Plano y aquí sale la lista de cortes.")
         return
     }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item(key = "summary") {
-            Panel {
-                Text("Plano de cortes", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "Todo lo que necesitas pedir y cortar para este mueble.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Metric("${report.barsToBuy}", "tubos de ${Units.len(settings.stock)}", Modifier.weight(1f), accent = true)
-                    Metric("${sheets.sumOf { it.sheets.size }}", "hojas de tablero", Modifier.weight(1f))
-                    Metric("${report.joints}", "uniones a soldar", Modifier.weight(1f))
+    val done = order.rows.count { it.key in design.cutDone }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Edge, end = Edge, top = 4.dp, bottom = 32.dp)) {
+        item(key = "cuts_hdr") {
+            Column(Modifier.padding(bottom = 6.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("$done de ${order.rows.size}", style = MaterialTheme.typography.displaySmall)
+                    Text(
+                        if (done == order.rows.size) "cortes hechos. ¡Listo para armar!" else "cortes hechos",
+                        style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 10.dp, bottom = 5.dp),
+                    )
                 }
+                Progress(done, order.rows.size, Modifier.padding(top = 8.dp, bottom = 10.dp))
+                Text("Toca una pieza para tacharla cuando la cortes.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        order.rows.forEach { r ->
+            item(key = "row_" + r.key) { OrderRowView(r, done = r.key in design.cutDone) { onToggleCut(r.key) } }
+        }
+
+        item(key = "pdf") {
+            Panel(Modifier.padding(top = 20.dp)) {
+                Text("Para la herrería", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Un PDF con el plano, los cortes y la tabla de pedido.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp),
+                )
+                MetricRow(
+                    listOf(
+                        "${report.barsToBuy}" to (if (report.barsToBuy == 1) "tubo" else "tubos"),
+                        "${sheets.sumOf { it.sheets.size }}" to "hojas de tablero",
+                        "${report.joints}" to "uniones a soldar",
+                    ),
+                )
                 Spacer(Modifier.height(10.dp))
-                Stat("Peso total", kg(order.totalKg), bold = true)
                 Stat("Acero", kg(order.steelKg))
                 if (order.wood.isNotEmpty()) Stat("Tableros", kg(order.woodKg))
-                sheets.forEach { g -> Stat("${g.material} ${Units.len(g.thickness)}", "${g.sheets.size} hoja${if (g.sheets.size == 1) "" else "s"}") }
-                if (report.hasPrices) Stat("Costo estimado de material", money(report.totalCost), bold = true)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { sharePlanPdf(context, design, store) }, modifier = Modifier.weight(1f)) { Text("Compartir PDF") }
-                    OutlinedButton(onClick = onSavePdf, modifier = Modifier.weight(1f)) { Text("Guardar PDF") }
+                Stat("Peso total", kg(order.totalKg), strong = true)
+                if (report.hasPrices) Stat("Costo estimado del material", money(report.totalCost), strong = true)
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MainButton("Compartir PDF", { sharePlanPdf(context, design, store) }, Modifier.weight(1f), icon = HIcons.Share)
+                    SoftButton("Guardar", onSavePdf)
                 }
-                Text(
-                    "Mándalo por WhatsApp o correo a la herrería: lleva el plano y la tabla de pedido.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                if (!report.hasPrices) {
+                    TextButton(onClick = onPrices, modifier = Modifier.padding(top = 4.dp)) { Text("Poner precios para ver el costo") }
+                }
             }
         }
 
         if (sheets.isNotEmpty()) {
             item(key = "sheets_hdr") { SheetSettings(store) }
             sheets.forEach { g ->
-                item(key = "sg_${g.material}_${g.thickness}") { SheetGroupCard(g, order.tagOfPanel, settings.grain) }
+                item(key = "sg_${g.material}_${g.thickness}") { SheetGroupView(g, order.tagOfPanel, settings.grain) }
             }
-        }
-
-        if (report.profiles.isNotEmpty()) {
-            item(key = "bars_hdr") {
-                SectionLabel("Barras de metal")
-            }
-            report.profiles.forEach { pr ->
-                item(key = "bars_" + pr.profile.id) {
-                    val density = LocalDensity.current.density
-                    val cuts = remember(design) { design.members.associate { it.id to (it.cutA to it.cutB) } }
-                    Panel(padding = 12.dp) {
-                        Column(Modifier.fillMaxWidth()) {
-                            Text(pr.profile.name, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "${pr.barsToBuy} tubo${if (pr.barsToBuy == 1) "" else "s"} de ${Units.len(pr.stock)} · ${kg(pr.weightKg)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            pr.bars.forEachIndexed { i, bar ->
-                                Text("Tubo ${i + 1} · sobra ${Units.len(bar.leftover)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
-                                Canvas(Modifier.fillMaxWidth().height(46.dp)) {
-                                    drawIntoCanvas { c ->
-                                        TubeRenderer.drawTube(
-                                            c.nativeCanvas, 0f, 0f, size.width, size.height, pr.profile, bar,
-                                            colorOf = { id -> TubeColors.of(report.groupOf[id]?.colorIndex ?: 0) },
-                                            labelOf = { id -> report.groupOf[id]?.label ?: "" },
-                                            cutsOf = { id -> cuts[id] ?: (90 to 90) },
-                                            selectedId = null,
-                                            st = TubeStyle.screen(density),
-                                        )
-                                    }
-                                }
-                            }
-                            if (pr.oversize.isNotEmpty()) {
-                                Text(
-                                    "Piezas más largas que un tubo (${pr.oversize.joinToString { Units.len(it) }}): hay que empalmar.",
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item(key = "order_hdr") {
-            Column(Modifier.padding(top = 6.dp)) {
-                SectionLabel("Tabla de pedido")
-                Text(
-                    "Enséñala en la herrería o la maderería. Toca una pieza para tacharla cuando la cortes.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        order.rows.forEach { r ->
-            item(key = "row_" + r.key) {
-                OrderRowView(r, done = r.key in design.cutDone, big = false) { onToggleCut(r.key) }
-            }
-        }
-        item(key = "order_total") {
-            Text(
-                "Cortadas: ${order.rows.count { it.key in design.cutDone }} de ${order.rows.size} · Peso total ${kg(order.totalKg)}",
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
         }
 
         if (report.hardware.isNotEmpty()) {
             item(key = "hw") {
-                Card {
-                    Column(Modifier.padding(14.dp).fillMaxWidth()) {
-                        Text("Herrajes para comprar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(6.dp))
-                        report.hardware.forEach { hl ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
-                                Box(Modifier.padding(top = 3.dp, end = 10.dp).size(14.dp).clip(RoundedCornerShape(4.dp)).background(Color(hl.type.color.toInt())))
-                                Column(Modifier.weight(1f)) {
-                                    Text(hl.label { Units.len(it) }, fontWeight = FontWeight.Medium)
-                                    Text(hl.type.tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Text(hl.buyText, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Column(Modifier.padding(top = 18.dp)) {
+                    SectionLabel("Herrajes para comprar")
+                    report.hardware.forEach { hl ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(hl.label { Units.len(it) }, style = MaterialTheme.typography.titleSmall)
+                                Text(hl.type.tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            Text(hl.buyText, style = MaterialTheme.typography.titleLarge)
                         }
                     }
                 }
             }
         }
         item(key = "foot") {
-            Column {
-                OutlinedButton(onClick = onPrices) { Text("Precios, largo de tubo, disco y densidades") }
-                Text(
-                    "Las medidas del plano, del 3D y del PDF salen del mismo diseño. El acomodo en hojas y tubos es una sugerencia para desperdiciar menos.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            TextButton(onClick = onPrices, modifier = Modifier.padding(top = 10.dp)) { Text("Cambiar precios, tamaño de hoja o disco") }
         }
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: String, bold: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(label, Modifier.weight(1f))
-        Text(value, fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold)
     }
 }
 
@@ -261,58 +178,43 @@ private fun Stat(label: String, value: String, bold: Boolean = false) {
 private fun SheetSettings(store: AppStore) {
     val s = store.settings.value
     var open by remember { mutableStateOf(false) }
-    Column(Modifier.padding(top = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                SectionLabel("Hojas de tablero")
-                Text(
-                    "Hoja de ${Units.num(s.sheetLength)} × ${Units.len(s.sheetWidth)} · sierra ${Units.len(s.saw)} · " +
-                        if (s.grain) "respetando veta" else "sin veta",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            TextButton(onClick = { open = !open }) { Text(if (open) "Listo" else "Ajustar") }
-        }
+    Column(Modifier.padding(top = 22.dp)) {
+        SectionLabel("Cómo salen los tableros") { TextButton(onClick = { open = !open }) { Text(if (open) "Cerrar" else "Ajustar") } }
+        Text(
+            "Hoja de ${Units.num(s.sheetLength)} × ${Units.len(s.sheetWidth)}. La sierra se come ${Units.len(s.saw)}. " +
+                if (s.grain) "Se respeta la veta." else "Las piezas se pueden girar.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (open) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberField("Largo de hoja", s.sheetLength, { v -> if (v > 200) store.updateSettings { it.copy(sheetLength = v) } }, Modifier.weight(1f))
                 NumberField("Ancho de hoja", s.sheetWidth, { v -> if (v > 200) store.updateSettings { it.copy(sheetWidth = v) } }, Modifier.weight(1f))
             }
-            NumberField("Grosor de sierra", s.saw, { v -> if (v in 0.0..10.0) store.updateSettings { it.copy(saw = v) } }, Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Respetar la veta")
-                    Text("Las piezas no se giran: su largo va con el largo de la hoja.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = s.grain, onCheckedChange = { on -> store.updateSettings { it.copy(grain = on) } })
-            }
+            NumberField("Grosor de sierra", s.saw, { v -> if (v in 0.0..10.0) store.updateSettings { it.copy(saw = v) } }, Modifier.fillMaxWidth().padding(top = 4.dp))
+            ToggleRow("Respetar la veta", s.grain, { on -> store.updateSettings { it.copy(grain = on) } }, help = "El largo de cada pieza va con el largo de la hoja.")
         }
     }
 }
 
 @Composable
-private fun SheetGroupCard(g: SheetGroup, tagOf: Map<String, String>, grain: Boolean) {
-    Panel(padding = 12.dp) {
-        Column(Modifier.fillMaxWidth()) {
-            Text("${g.material} de ${Units.len(g.thickness)}", style = MaterialTheme.typography.titleSmall)
+private fun SheetGroupView(g: SheetGroup, tagOf: Map<String, String>, grain: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${g.material} de ${Units.len(g.thickness)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(count(g.sheets.size, "hoja"), style = MaterialTheme.typography.titleLarge)
+        }
+        g.sheets.forEachIndexed { i, sh ->
             Text(
-                "${g.sheets.size} hoja${if (g.sheets.size == 1) "" else "s"} · desperdicio ${Math.round(g.wastePct)} %",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                (if (g.sheets.size > 1) "Hoja ${i + 1}: " else "") + "sobra ${Math.round(sh.wastePct)} %",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
             )
-            g.sheets.forEachIndexed { i, sh ->
-                Text("Hoja ${i + 1} · desperdicio ${Math.round(sh.wastePct)} %", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-                SheetDrawing(sh, tagOf, grain)
-            }
-            if (g.oversize.isNotEmpty()) {
-                Text(
-                    "⚠ No caben en una hoja: ${g.oversize.joinToString { it.name + " (" + Units.dims(it.length, it.width, it.thickness) + ")" }}. Pídelas a la medida o en dos partes.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
+            SheetDrawing(sh, tagOf, grain)
+        }
+        if (g.oversize.isNotEmpty()) {
+            Note(
+                "No caben en una hoja: ${g.oversize.joinToString { it.name + " (" + Units.dims(it.length, it.width, it.thickness) + ")" }}. Pídelas a la medida o hazlas en dos partes.",
+                Modifier.padding(top = 8.dp), NoteKind.WARNING,
+            )
         }
     }
 }
@@ -321,8 +223,9 @@ private fun SheetGroupCard(g: SheetGroup, tagOf: Map<String, String>, grain: Boo
 @Composable
 fun SheetDrawing(sh: SheetLayout, tagOf: Map<String, String>, grain: Boolean, modifier: Modifier = Modifier) {
     val density = LocalDensity.current.density
+    val dark = MaterialTheme.taller.dark
     Canvas(modifier.fillMaxWidth().aspectRatio((sh.width / sh.height).toFloat())) {
-        drawIntoCanvas { cv -> drawSheet(cv.nativeCanvas, 0f, 0f, size.width, size.height, sh, tagOf, grain, density, dark = true) }
+        drawIntoCanvas { cv -> drawSheet(cv.nativeCanvas, 0f, 0f, size.width, size.height, sh, tagOf, grain, density, dark = dark) }
     }
 }
 
@@ -333,7 +236,7 @@ fun drawSheet(c: android.graphics.Canvas, left: Float, top: Float, w: Float, h: 
     val shh = sh.height.toFloat() * k
     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f * unit }
-    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111111.toInt(); textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111111.toInt(); textAlign = Paint.Align.CENTER; typeface = PlanRenderer.typeface }
     fill.color = if (dark) 0xFF3A3A3A.toInt() else 0xFFEDEDED.toInt()
     c.drawRect(left, top, left + sw, top + shh, fill)
     // Lo que sobra se ve rayado
@@ -363,13 +266,11 @@ fun drawSheet(c: android.graphics.Canvas, left: Float, top: Float, w: Float, h: 
         stroke.color = 0xFF222222.toInt()
         c.drawRect(x0, y0, x1, y1, stroke)
         val pw = x1 - x0; val ph = y1 - y0
-        text.textSize = minOf(13f * unit, ph * 0.38f, pw * 0.3f).coerceAtLeast(6f * unit)
-        text.isFakeBoldText = true
+        text.textSize = minOf(17f * unit, ph * 0.38f, pw * 0.3f).coerceAtLeast(6f * unit)
         val dims = "${Units.num(p.piece.length)}×${Units.num(p.piece.width)}"
         val cx = (x0 + x1) / 2; val cy = (y0 + y1) / 2
         if (text.measureText(dims) * 0.8f < pw - 4 * unit && ph > text.textSize * 2.4f) {
             c.drawText(tag, cx, cy - text.textSize * 0.2f, text)
-            text.isFakeBoldText = false
             text.textSize *= 0.8f
             c.drawText(dims, cx, cy + text.textSize * 1.1f, text)
         } else {
@@ -381,42 +282,31 @@ fun drawSheet(c: android.graphics.Canvas, left: Float, top: Float, w: Float, h: 
     c.drawRect(left, top, left + sw, top + shh, stroke)
 }
 
+/** Un renglón de la lista de cortes; al tocarlo se tacha. */
 @Composable
-private fun OrderRowView(r: OrderRow, done: Boolean, big: Boolean, onClick: () -> Unit) {
+private fun OrderRowView(r: OrderRow, done: Boolean, onClick: () -> Unit) {
     val deco = if (done) TextDecoration.LineThrough else TextDecoration.None
-    val alpha = if (done) 0.45f else 1f
+    val tagColor = if (r.isMetal) Color(TubeColors.of(r.colorIndex)) else Color(sheetColors[(r.tag.toIntOrNull() ?: 0) % sheetColors.size])
     Row(
-        Modifier.fillMaxWidth().heightIn(min = if (big) 72.dp else 52.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (done) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(MaterialTheme.shapes.small)
+            .toggleable(done, role = Role.Checkbox, onValueChange = { onClick() }).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val tagColor = if (r.isMetal) Color(TubeColors.of(r.colorIndex)) else Color(sheetColors[(r.tag.toIntOrNull() ?: 0) % sheetColors.size])
-        Box(
-            Modifier.size(if (big) 44.dp else 32.dp).clip(RoundedCornerShape(8.dp)).background(tagColor.copy(alpha = alpha)),
-            contentAlignment = Alignment.Center,
-        ) { Text(if (done) "✓" else r.tag, color = Color(0xFF111111), fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
+        LetterBadge(r.tag, if (done) MaterialTheme.taller.okSoft else tagColor, Modifier.size(42.dp), icon = if (done) HIcons.Check else null)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp).alpha(if (done) 0.6f else 1f)) {
             Text(
-                if (r.isMetal) "${r.qty} × ${Units.len(r.length)}" else "${r.qty} × ${Units.dims(r.length, r.width, r.thickness)}",
-                fontWeight = FontWeight.SemiBold, textDecoration = deco,
-                style = if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                if (r.isMetal) "${r.qty} de ${Units.len(r.length)}" else "${r.qty} de ${Units.dims(r.length, r.width, r.thickness)}",
+                style = MaterialTheme.typography.titleLarge, textDecoration = deco,
             )
             Text(
                 buildString {
                     append(r.material)
-                    if (r.isMetal) append(" · corte ${r.angles}") else if (r.edges != "—") append(" · canto: ${r.edges}")
-                    append(" · ${kg(r.unitKg)} c/u")
+                    if (r.isMetal) append(", corte ${r.angles}") else if (r.edges != "—") append(", cubrecanto: ${r.edges}")
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textDecoration = deco,
+                style = MaterialTheme.typography.bodyMedium, textDecoration = deco, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                r.names.joinToString(", "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                r.names.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }

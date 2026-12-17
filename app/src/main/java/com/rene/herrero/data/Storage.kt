@@ -42,7 +42,8 @@ data class Settings(
     val grain: Boolean = true,
     /** kg/m³ por material de tablero (si no está, se usa el valor de fábrica). */
     val densities: Map<String, Double> = emptyMap(),
-    /** Modo taller: botones grandes, alto contraste, pantalla encendida. */
+    /** Apariencia: LIGHT (de fábrica), DARK o SYSTEM. */
+    val theme: String = "LIGHT",
 )
 
 /**
@@ -288,6 +289,7 @@ class AppStore internal constructor(root: File) {
             put("kerf", s.kerf)
             put("tipsSeen", s.tipsSeen)
             put("unit", s.unit)
+            put("theme", s.theme)
             put("sheetLength", s.sheetLength); put("sheetWidth", s.sheetWidth); put("saw", s.saw)
             put("grain", s.grain)
             put("densities", mapToJson(s.densities))
@@ -326,6 +328,7 @@ class AppStore internal constructor(root: File) {
                 customProfiles = customs,
                 tipsSeen = o.optBoolean("tipsSeen", false),
                 unit = o.optString("unit", "CM"),
+                theme = o.optString("theme", "LIGHT"),
                 sheetLength = o.optDouble("sheetLength", 2440.0),
                 sheetWidth = o.optDouble("sheetWidth", 1220.0),
                 saw = o.optDouble("saw", 3.0),

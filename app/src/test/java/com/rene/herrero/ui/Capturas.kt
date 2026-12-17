@@ -74,19 +74,53 @@ class Capturas {
         CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry, LocalViewModelStoreOwner provides vm) { content() }
     }
 
-    private fun shot(name: String, content: @Composable () -> Unit) =
-        paparazzi.snapshot(name) { Host { HerreroTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } } } }
+    private fun shot(name: String, mode: ThemeMode = ThemeMode.LIGHT, content: @Composable () -> Unit) =
+        paparazzi.snapshot(name) { Host { HerreroTheme(mode) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } } } }
 
-    @Test fun inicio() = paparazzi.snapshot("01_inicio") { Host { HerreroRoot(store) } }
-    @Test fun plantillas() = shot("02_plantillas") { TemplatesScreen(store) {} }
-    @Test fun configurar() = shot("03_configurar") { TemplateConfigScreen(store, "carro_herramientas", {}, {}) }
+    /** Pantalla larguísima para ver de una vez todo lo que normalmente se desplaza. */
+    private fun tall(h: Int = 5200) = paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_6.copy(screenHeight = h))
+    /** Celular chico (360 × 640 dp). */
+    private fun small() = paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_6.copy(screenWidth = 945, screenHeight = 1680))
+    private fun bigText() = paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_6.copy(fontScale = 1.3f))
+
+    private fun working(): Design {
+        val d = store.design("d0")!!
+        val steps = com.rene.herrero.model.AssemblyPlanner.stepsFor(d) { store.profile(it) }
+        val w = d.copy(id = "d9", cutDone = setOf("M:A", "M:B"), stepsDone = steps.take(4).map { it.id }.toSet())
+        store.save(w)
+        return w
+    }
+
+    @Test fun bienvenida() = paparazzi.snapshot("00_bienvenida") { Host { HerreroRoot(AppStore(File(System.getProperty("java.io.tmpdir"), "herrero-vacio-${System.nanoTime()}"))) } }
+    @Test fun inicio() { working(); paparazzi.snapshot("01_inicio") { Host { HerreroRoot(store) } } }
+    @Test fun inicioOscuro() { working(); store.updateSettings { it.copy(theme = "DARK") }; paparazzi.snapshot("01_inicio_oscuro") { Host { HerreroRoot(store) } } }
+    @Test fun inicioLetraGrande() { working(); bigText(); paparazzi.snapshot("01_inicio_letra_grande") { Host { HerreroRoot(store) } } }
+    @Test fun catalogo() = shot("02_catalogo") { TemplatesScreen(store) {} }
+    @Test fun catalogoPlano() = shot("02_catalogo_plano") { TemplatesScreen(store, startWithPhotos = false) {} }
+    @Test fun catalogoOscuro() = shot("02_catalogo_oscuro", ThemeMode.DARK) { TemplatesScreen(store) {} }
+    @Test fun catalogoTodo() { tall(15000); shot("02_catalogo_todo") { TemplatesScreen(store) {} } }
+    @Test fun configurarFoto() = shot("03_configurar_foto") { TemplateConfigScreen(store, "mesa_c", {}, {}) }
+    @Test fun configurar() = shot("03_configurar_medidas") { TemplateConfigScreen(store, "carro_herramientas", {}, {}, startWithPhoto = false) }
+    @Test fun configurarTodo() { tall(); shot("03_configurar_todo") { TemplateConfigScreen(store, "carro_herramientas", {}, {}) } }
+    @Test fun configurarChico() { small(); shot("03_configurar_chico") { TemplateConfigScreen(store, "mesa_comedor", {}, {}, startWithPhoto = false) } }
     @Test fun editorPlano() = shot("04_editor_plano") { EditorScreen(store, "d1", {}, {}) }
+    @Test fun editorPlanoOscuro() = shot("04_editor_plano_oscuro", ThemeMode.DARK) { EditorScreen(store, "d0", {}, {}) }
+    @Test fun editorChico() { small(); shot("04_editor_chico") { EditorScreen(store, "d0", {}, {}) } }
+    @Test fun editorPieza() { tall(4200); shot("04_editor_pieza") { EditorScreen(store, "d0", {}, {}, initialPiece = "m1") } }
     @Test fun editorTubos() = shot("05_editor_tubos") { EditorScreen(store, "d0", {}, {}, initialTab = 1) }
-    @Test fun editorCortes() = shot("06_editor_cortes") { EditorScreen(store, "d0", {}, {}, initialTab = 2) }
-    @Test fun editorArmado() = shot("07_editor_armado") { EditorScreen(store, "d1", {}, {}, initialTab = 3) }
+    @Test fun editorTubosOscuro() = shot("05_editor_tubos_oscuro", ThemeMode.DARK) { EditorScreen(store, "d0", {}, {}, initialTab = 1) }
+    @Test fun editorCortes() { working(); shot("06_editor_cortes") { EditorScreen(store, "d9", {}, {}, initialTab = 2) } }
+    @Test fun editorCortesTodo() { working(); tall(); shot("06_editor_cortes_todo") { EditorScreen(store, "d9", {}, {}, initialTab = 2) } }
+    @Test fun editorArmado() { working(); shot("07_editor_armado") { EditorScreen(store, "d9", {}, {}, initialTab = 3) } }
+    @Test fun editorArmadoInicio() = shot("07_editor_armado_inicio") { EditorScreen(store, "d1", {}, {}, initialTab = 3) }
     @Test fun guia() = shot("08_guia") { GuideScreen({}, {}) }
+    @Test fun guiaTema() { tall(7000); shot("08_guia_tema") { GuideDetailScreen("procesos") {} } }
+    @Test fun guiaAsistente() { tall(3600); shot("08_guia_asistente") { AssistantScreen {} } }
     @Test fun ajustes() = shot("09_ajustes") { SettingsScreen(store) {} }
+    @Test fun ajustesOscuro() = shot("09_ajustes_oscuro", ThemeMode.DARK) { SettingsScreen(store) {} }
     @Test fun materiales() = shot("10_materiales") { MaterialsScreen(store) }
+    @Test fun materialesTableros() = shot("10_materiales_tableros") { MaterialsScreen(store, initialTab = 1) }
+    @Test fun materialesCorte() = shot("10_materiales_corte") { MaterialsScreen(store, initialTab = 2) }
 
     /** Todos los diseños en isométrico, de 6 en 6, para revisar ruedas y geometría. */
     @Test fun disenos() {
