@@ -67,6 +67,8 @@ import io.github.sceneview.rememberOnGestureListener
 import io.github.sceneview.rememberView
 import kotlinx.coroutines.delay
 
+object Prueba3D { var modo = 0 }
+
 private enum class CamPreset(val label: String) { ISO("3D"), FRONT("Frente"), SIDE("Lado"), TOP("Arriba") }
 
 /** Visor 3D realista (SceneView/Filament): material de acero y madera, luz y sombras. */
@@ -80,6 +82,22 @@ fun RealisticViewerScreen(store: AppStore, designId: String, onBack: () -> Unit,
     val materialLoader = rememberMaterialLoader(engine)
     val modelLoader = rememberModelLoader(engine)
     val cameraNode = rememberCameraNode(engine)
+    val vista = rememberView(engine)
+    remember(vista) {
+        when (Prueba3D.modo) {
+            1 -> vista.isPostProcessingEnabled = false
+            2 -> {
+                vista.bloomOptions = vista.bloomOptions.apply { enabled = false }
+                vista.ambientOcclusionOptions = vista.ambientOcclusionOptions.apply { enabled = false }
+                vista.dynamicResolutionOptions = vista.dynamicResolutionOptions.apply { enabled = false }
+                vista.multiSampleAntiAliasingOptions = vista.multiSampleAntiAliasingOptions.apply { enabled = false }
+                vista.setShadowingEnabled(false)
+            }
+            3 -> { vista.isPostProcessingEnabled = false; vista.setShadowingEnabled(false); vista.multiSampleAntiAliasingOptions = vista.multiSampleAntiAliasingOptions.apply { enabled = false } }
+        }
+        android.util.Log.w("HerreroApp", "3D modo ${Prueba3D.modo} pp=${vista.isPostProcessingEnabled} bloom=${vista.bloomOptions.enabled} ao=${vista.ambientOcclusionOptions.enabled} dyn=${vista.dynamicResolutionOptions.enabled} msaa=${vista.multiSampleAntiAliasingOptions.enabled}")
+        0
+    }
     val scene3d = remember(engine) { Scene3D(engine, materialLoader, design) { store.profile(it) } }
     DisposableEffect(scene3d) { onDispose { scene3d.destroy() } }
 
@@ -110,6 +128,8 @@ fun RealisticViewerScreen(store: AppStore, designId: String, onBack: () -> Unit,
                 // Recortada: hasta Android 10, el hueco por el que se ve el 3D borraba también la barra de arriba y el fondo
                 modifier = Modifier.fillMaxSize().clipToBounds(),
                 engine = engine,
+                view = vista,
+                onFrame = { if (it / 1_000_000_000L % 5 == 0L && it / 16_000_000L % 60 == 0L) android.util.Log.w("HerreroApp", "3D camara=${cameraNode.worldPosition} mira=${cameraNode.worldQuaternion} nodos=${scene3d.allNodes.size} exp=${cameraNode.camera.aperture},${cameraNode.camera.shutterSpeed},${cameraNode.camera.sensitivity} near=${cameraNode.camera.near} escena=${vista.scene?.renderableCount} luces=${vista.scene?.lightCount} ibl=${vista.scene?.indirectLight?.intensity} cielo=${vista.scene?.skybox}") },
                 modelLoader = modelLoader,
                 materialLoader = materialLoader,
                 cameraNode = cameraNode,
