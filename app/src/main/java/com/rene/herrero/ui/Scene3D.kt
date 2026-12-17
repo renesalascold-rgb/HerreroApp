@@ -66,7 +66,7 @@ class Scene3D(
     private fun size(b: Box): Size = Size((b.sx / 1000).toFloat(), (b.sz / 1000).toFloat(), (b.sy / 1000).toFloat())
 
     val pieces: List<Piece> = buildList {
-        val steel = Color(0xFF8C939B)
+        val steel = Color(0xFF50565C)
         for (m in design.members) {
             val p = profileOf(m.profileId)
             val b = m.box(p)

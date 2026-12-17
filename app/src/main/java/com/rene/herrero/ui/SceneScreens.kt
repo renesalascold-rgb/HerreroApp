@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.google.android.filament.Skybox
 import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
@@ -49,27 +50,42 @@ import com.rene.herrero.data.AppStore
 import com.rene.herrero.model.Design
 import com.rene.herrero.model.weightKg
 import io.github.sceneview.Scene
+import io.github.sceneview.SceneView
 import io.github.sceneview.ar.ARScene
 import io.github.sceneview.ar.arcore.createAnchorOrNull
 import io.github.sceneview.ar.arcore.getUpdatedPlanes
 import io.github.sceneview.ar.arcore.isValid
 import io.github.sceneview.ar.node.AnchorNode
 import io.github.sceneview.ar.rememberARCameraNode
+import io.github.sceneview.gesture.transform
+import io.github.sceneview.math.Direction
 import io.github.sceneview.math.Position
 import io.github.sceneview.node.Node
 import io.github.sceneview.rememberCameraNode
 import io.github.sceneview.rememberCollisionSystem
 import io.github.sceneview.rememberEngine
+import io.github.sceneview.rememberEnvironmentLoader
+import io.github.sceneview.rememberMainLightNode
 import io.github.sceneview.rememberMaterialLoader
 import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.rememberNodes
 import io.github.sceneview.rememberOnGestureListener
 import io.github.sceneview.rememberView
 import kotlinx.coroutines.delay
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 private enum class CamPreset(val label: String) { ISO("3D"), FRONT("Frente"), SIDE("Lado"), TOP("Arriba") }
 
-/** Visor 3D realista (SceneView/Filament): material de acero y madera, luz y sombras. */
+/** Filament oscurece los colores como una película; este es el que hay que darle para que en la pantalla se vea [c]. */
+private fun beforeFilmic(c: Float): Float {
+    val y = if (c <= 0.04045f) c / 12.92f else ((c + 0.055f) / 1.055f).pow(2.4f)
+    val a = 2.51f - 2.43f * y
+    val b = 0.03f - 0.59f * y
+    return (-b + sqrt(b * b + 4 * a * 0.14f * y)) / (2 * a)
+}
+
+/** Visor 3D realista (SceneView/Filament): material de acero y madera, con luz. */
 @Composable
 fun RealisticViewerScreen(store: AppStore, designId: String, onBack: () -> Unit, onAr: () -> Unit) {
     val design = remember(designId) { store.design(designId) }
@@ -82,6 +98,21 @@ fun RealisticViewerScreen(store: AppStore, designId: String, onBack: () -> Unit,
     val cameraNode = rememberCameraNode(engine)
     val scene3d = remember(engine) { Scene3D(engine, materialLoader, design) { store.profile(it) } }
     DisposableEffect(scene3d) { onDispose { scene3d.destroy() } }
+
+    // El mismo fondo que las fotos y los dibujos, con la luz desde arriba a la izquierda
+    val canvas = MaterialTheme.taller.canvas
+    val environmentLoader = rememberEnvironmentLoader(engine)
+    val environment = remember(engine, canvas) {
+        val factory = SceneView.createEnvironment(environmentLoader)
+        factory.skybox?.let { engine.destroySkybox(it) }
+        val sky = Skybox.Builder().color(beforeFilmic(canvas.red), beforeFilmic(canvas.green), beforeFilmic(canvas.blue), 1f).build(engine)
+        factory.copy(skybox = sky)
+    }
+    DisposableEffect(environment) { onDispose { environmentLoader.destroyEnvironment(environment) } }
+    val light = rememberMainLightNode(engine) {
+        intensity = 60_000f
+        lightDirection = Direction(-0.35f, -1f, -0.6f)
+    }
 
     var selected by remember { mutableStateOf<String?>(null) }
     var explode by remember { mutableStateOf(0f) }
@@ -105,15 +136,20 @@ fun RealisticViewerScreen(store: AppStore, designId: String, onBack: () -> Unit,
         BackBar(design.name, onBack)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             // La cámara en órbita se crea solo al cambiar de vista (no al tocar piezas)
-            val manipulator = remember(preset, resetTick) { io.github.sceneview.SceneView.createDefaultCameraManipulator(home, target) }
+            val manipulator = remember(preset, resetTick) { SceneView.createDefaultCameraManipulator(home, target) }
+            // La biblioteca no mueve la cámara hasta que alguien toca la pantalla: sin esto el mueble no se veía al abrir
+            LaunchedEffect(manipulator) { cameraNode.transform = manipulator.transform }
             Scene(
                 // Recortada: hasta Android 10, el hueco por el que se ve el 3D borraba también la barra de arriba y el fondo
                 modifier = Modifier.fillMaxSize().clipToBounds(),
                 engine = engine,
                 modelLoader = modelLoader,
                 materialLoader = materialLoader,
+                environment = environment,
+                mainLightNode = light,
                 cameraNode = cameraNode,
                 cameraManipulator = manipulator,
+                onViewUpdated = { if (width > 0) cameraManipulator?.setViewport(width, height) },
                 childNodes = scene3d.allNodes,
                 onGestureListener = rememberOnGestureListener(
                     onSingleTapConfirmed = { _, node -> selected = scene3d.idOf(node) },

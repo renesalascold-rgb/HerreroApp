@@ -78,10 +78,14 @@ def tap(pattern, seconds=45):
     return t
 
 
+def picture():
+    return Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", text=False))).convert("RGB")
+
+
 def shot(name):
     global shots
     shots += 1
-    im = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", text=False))).convert("RGB")
+    im = picture()
     im.resize((540, im.height * 540 // im.width), Image.LANCZOS).save(f"{OUT}/{shots:02d}_{name}.webp", quality=85)
     print(f"  captura {shots:02d} {name}")
 
@@ -304,9 +308,20 @@ back()
 before = pid()
 tap(r"^Plano$")
 tap(r"^Ver realista en 3D$")
-time.sleep(12)
+time.sleep(15)
 shot("realista")
 check(pid() == before and APP in top(), "el 3D realista abre sin cerrar la app")
+im = picture()
+drawn = len(im.crop((im.width // 8, im.height // 5, im.width * 7 // 8, im.height * 3 // 5)).resize((200, 200)).getcolors(40000))
+check(drawn > 100, f"el mueble se ve sin tocar la pantalla ({drawn} colores)")
+tap(r"^Frente$")
+time.sleep(6)
+shot("realista-frente")
+tap(r"^3D$")
+time.sleep(6)
+adb("shell", "input", "swipe", str(width * 2 // 3), "900", str(width // 3), "800", "600")
+time.sleep(4)
+shot("realista-girado")
 back()
 wait(r"^Plano$")
 
