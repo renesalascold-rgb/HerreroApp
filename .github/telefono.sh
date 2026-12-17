@@ -18,6 +18,8 @@ echo no | avdmanager create avd --force -n tel -k "$IMAGEN" -d pixel_5 > /dev/nu
 echo "disk.dataPartition.size=3G" >> "$ANDROID_AVD_HOME/tel.avd/config.ini"
 
 mkdir -p "$OUT"
+# Que el simulador ofrezca OpenGL ES 3.1 (el 3D realista lo necesita)
+mkdir -p "$HOME/.android" && echo "GLESDynamicVersion = on" >> "$HOME/.android/advancedFeatures.ini"
 nohup emulator -avd tel -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect \
   -camera-back none -camera-front none -memory 4096 > "$OUT/emulador.txt" 2>&1 &
 
@@ -51,7 +53,7 @@ adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 python3 -m venv "$HOME/venv" && "$HOME/venv/bin/pip" install -q pillow
 R=0
-"$HOME/venv/bin/python" "$(dirname "$0")/telefono.py" "$API" "$APK" "$OUT" || R=$?
+"$HOME/venv/bin/python" "$(dirname "$0")/${GUION:-telefono.py}" "$API" "$APK" "$OUT" || R=$?
 # El PDF de verdad, para verlo
 conecta root
 for F in $(adb shell 'ls /data/data/com.rene.herrero/cache/shared/*.pdf 2>/dev/null | tr " " "?"' | tr -d '\r'); do adb exec-out "cat $F" > "$OUT/plano.pdf"; done

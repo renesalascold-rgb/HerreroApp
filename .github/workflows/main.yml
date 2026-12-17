@@ -9,6 +9,9 @@ on:
       corrida:
         description: "Probar solo el teléfono simulado, con el APK de esta corrida"
         default: ""
+      guion:
+        description: "Temporal"
+        default: ""
 
 permissions:
   contents: write
@@ -132,6 +135,8 @@ jobs:
           run-id: ${{ inputs.corrida || github.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Probar
+        env:
+          GUION: ${{ inputs.guion || 'telefono.py' }}
         run: .github/telefono.sh ${{ matrix.api }} HerreroApp-simulador.apk salida
       - name: Registro del teléfono
         if: failure()

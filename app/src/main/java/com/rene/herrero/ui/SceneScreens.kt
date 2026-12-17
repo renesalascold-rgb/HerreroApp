@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -106,7 +107,8 @@ fun RealisticViewerScreen(store: AppStore, designId: String, onBack: () -> Unit,
             // La cámara en órbita se crea solo al cambiar de vista (no al tocar piezas)
             val manipulator = remember(preset, resetTick) { io.github.sceneview.SceneView.createDefaultCameraManipulator(home, target) }
             Scene(
-                modifier = Modifier.fillMaxSize(),
+                // Recortada: hasta Android 10, el hueco por el que se ve el 3D borraba también la barra de arriba y el fondo
+                modifier = Modifier.fillMaxSize().clipToBounds(),
                 engine = engine,
                 modelLoader = modelLoader,
                 materialLoader = materialLoader,
@@ -282,7 +284,7 @@ private fun ArContent(store: AppStore, design: Design) {
 
     Box(Modifier.fillMaxSize()) {
         ARScene(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().clipToBounds(),
             childNodes = childNodes,
             engine = engine,
             view = view,
