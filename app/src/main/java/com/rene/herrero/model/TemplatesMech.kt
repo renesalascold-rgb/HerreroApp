@@ -447,7 +447,7 @@ object MechTemplates {
         FurnitureTemplate("credenza", "Credenza corrediza", CAJ, "Mueble bajo largo con puertas corredizas, para sala o comedor.", "tc_1_18",
             cabinetParams(1600.0, 420.0, 700.0, 180.0, 0, 150.0, 1, 25.0), listOf("Altura cómoda para servir: 70–80 cm.")) { cabinet(it, CabinetSpec(doors = Doors.SLIDING)) },
         FurnitureTemplate("mueble_bano_puertas", "Mueble de baño con puertas", CAJ, "Base de lavabo cerrada con dos puertas y repisa.", "tc_1_16",
-            cabinetParams(700.0, 460.0, 850.0, 150.0, 0, 150.0, 1, 25.0), doorTips + "Sella todo contra humedad; deja el fondo abierto para la tubería.") { cabinet(it, CabinetSpec(doors = Doors.HINGED)) },
+            cabinetParams(720.0, 460.0, 850.0, 150.0, 0, 150.0, 1, 25.0), doorTips + "Sella todo contra humedad; deja el fondo abierto para la tubería.") { cabinet(it, CabinetSpec(doors = Doors.HINGED)) },
         FurnitureTemplate("banco_trabajo_cajones", "Banco de trabajo con cajones", CAJ, "Banco de taller robusto con tres cajones para herramienta.", "ptr_112_14",
             cabinetParams(1500.0, 650.0, 900.0, 150.0, 3, 130.0, 1, 40.0), drawerTips + "Correderas de uso pesado (45–70 kg) para herramienta.") { cabinet(it, CabinetSpec(topMaterial = "Madera")) },
         FurnitureTemplate("carro_herramientas", "Carro de herramientas", CAJ, "Gabinete con 5 cajones, rodajas y manija lateral.", "ptr_1_14",
