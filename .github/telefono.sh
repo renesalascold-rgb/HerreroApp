@@ -41,4 +41,5 @@ echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r'), idioma
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-python3 "$(dirname "$0")/telefono.py" "$API" "$APK" "$OUT"
+python3 -m venv "$HOME/venv" && "$HOME/venv/bin/pip" install -q pillow
+"$HOME/venv/bin/python" "$(dirname "$0")/telefono.py" "$API" "$APK" "$OUT"

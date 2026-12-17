@@ -6,12 +6,15 @@ Deja una captura de cada paso. Termina con error si algo no está donde debe.
 
 uso: telefono.py <versión de API> <apk> <carpeta de salida>
 """
+import io
 import json
 import re
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+
+from PIL import Image
 
 API, APK, OUT = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 APP = "com.rene.herrero"
@@ -77,12 +80,8 @@ def tap(pattern, seconds=45):
 def shot(name):
     global shots
     shots += 1
-    png = adb("exec-out", "screencap", "-p", text=False)
-    path = f"{OUT}/{shots:02d}_{name}.png"
-    with open(path, "wb") as f:
-        f.write(png)
-    subprocess.run(["convert", path, "-resize", "540x", "-quality", "82", path.replace(".png", ".webp")], check=False)
-    subprocess.run(["rm", "-f", path], check=False)
+    im = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", text=False))).convert("RGB")
+    im.resize((540, im.height * 540 // im.width), Image.LANCZOS).save(f"{OUT}/{shots:02d}_{name}.webp", quality=85)
     print(f"  captura {shots:02d} {name}")
 
 
