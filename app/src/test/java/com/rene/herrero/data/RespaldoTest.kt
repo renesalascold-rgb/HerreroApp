@@ -102,13 +102,14 @@ class RespaldoTest {
         val day = 24 * 3600 * 1000L
         val backup = Backup(File(phone.folder(), "backup.json"), phone.folders(), now = { clock }, pause = 0)
         repeat(10) { d ->
-            repeat(3) { n -> backup.changed(listOf(carro("a", "Día $d cambio $n")), Settings()); backup.flush() }
+            repeat(3) { n -> backup.changed(listOf(carro("a", "Día $d cambio $n")), Settings()); backup.flush(); clock += 5_000 }
             clock += day
         }
         assertEquals(Backup.KEEP, phone.docs.size)
         assertEquals(phone.names.sorted(), phone.names)
         assertEquals(phone.names.toSet().size, phone.names.size)
-        assertTrue(phone.names.all { Regex("HerreroApp \\d{4}-\\d{2}-\\d{2}\\.json").matches(it) })
+        assertTrue(phone.names.toString(), phone.names.all { Regex("HerreroApp \\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2}\\.\\d{2}\\.json").matches(it) })
+        assertEquals("uno por día", Backup.KEEP, phone.names.map { it.substring(11, 21) }.toSet().size)
         assertEquals("Día 9 cambio 2", Backup.join(phone.docs.values.map { it.text })!!.designs.single().name)
     }
 
@@ -161,13 +162,15 @@ class RespaldoTest {
     fun siNoHayEspacioAvisaYLuegoSePoneAlDia() {
         val phone = FakePhone()
         val store = phone.install()
-        phone.full = true
         store.save(carro("a")); store.backup.flush()
-        assertTrue(store.backup.state.value.failed)
-        phone.full = false
+        phone.full = true
         store.save(carro("b")); store.backup.flush()
+        assertTrue(store.backup.state.value.failed)
+        assertEquals("la copia anterior no se toca hasta que la nueva está completa", setOf("a"), phone.install().apply { pick() }.ids())
+        phone.full = false
+        store.save(carro("c")); store.backup.flush()
         assertFalse(store.backup.state.value.failed)
-        assertEquals(setOf("a", "b"), phone.install().apply { pick() }.ids())
+        assertEquals(setOf("a", "b", "c"), phone.install().apply { pick() }.ids())
     }
 
     @Test

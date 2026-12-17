@@ -18,7 +18,8 @@ from PIL import Image
 
 API, APK, OUT = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 APP = "com.rene.herrero"
-FOLDER = "/sdcard/Documents/HerreroApp"
+# En Android 8 y 9 se elige en el selector, que en un teléfono nuevo abre en la raíz
+FOLDER = "/sdcard/Documents/HerreroApp" if API >= 29 else "/sdcard/HerreroApp"
 shots = 0
 wrong = []
 
@@ -124,6 +125,17 @@ def wait_copy(test, what, seconds=25):
     raise AssertionError(f"La carpeta no quedó como debía ({what}): " + str({f: names(v) for f, v in c.items()}))
 
 
+def pid():
+    return adb("shell", "pidof", APP, check=False).strip()
+
+
+def top():
+    """La actividad que está al frente."""
+    out = adb("shell", "dumpsys", "activity", "activities")
+    m = re.search(r"(?:topResumedActivity|mResumedActivity).*", out)
+    return m.group(0) if m else ""
+
+
 def check(ok, text):
     print(("  bien  " if ok else "  MAL   ") + text)
     if not ok:
@@ -145,7 +157,7 @@ def make(furniture):
 
 def pick_folder():
     """El selector de carpetas de Android, ya abierto en la carpeta correcta."""
-    t = wait(r"^(Usar esta carpeta|Use this folder|Permitir acceso a .*|Allow access to .*|Seleccionar|Select)$")[0]
+    t = wait(r"^(Usar esta carpeta|Permitir el acceso a .*|Seleccionar)$")[0]
     shot("selector")
     tap(re.escape(t))
     allow = find(r"^(Permitir|Allow)$") or (wait(r"^(Permitir|Allow)$", 15) if API >= 29 else None)
@@ -195,7 +207,9 @@ if API < 29:
     check(find(r"^Elige una carpeta") is None, "el aviso se quita al elegirla")
 
 step("La copia se hace sola")
-c = wait_copy(lambda v: names(v) == ["Mesa de comedor"], "una mesa")
+wait_copy(lambda v: names(v) == ["Mesa de comedor"], "una mesa")
+time.sleep(2)
+c = copies()
 check(len(c) == 1, f"un solo archivo: {list(c)}")
 first = next(iter(c.values()))
 mesa = first["designs"][0]
@@ -256,6 +270,44 @@ adb("shell", "am", "force-stop", APP)
 launch()
 wait(r"^Empieza otro mueble$")
 check(find(r"Quedaron proyectos|siguen aquí") is None, "no insiste")
+
+step("De paso: girar el dibujo, PDF, 3D realista y teléfono acostado")
+tap(r"^Escritorio$")
+wait(r"^Plano$")
+adb("shell", "input", "swipe", str(width * 3 // 4), "800", str(width // 4), "700", "500")
+time.sleep(1)
+shot("girado")
+adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+adb("shell", "settings", "put", "system", "user_rotation", "1")
+time.sleep(4)
+check(find(r"^Plano$") is not None, "acostado sigue en el proyecto")
+shot("acostado")
+adb("shell", "settings", "put", "system", "user_rotation", "0")
+time.sleep(4)
+tap(r"^Cortes$")
+for _ in range(4):
+    if find(r"^Compartir PDF$"):
+        break
+    adb("shell", "input", "swipe", str(width // 2), "1600", str(width // 2), "900", "400")
+    time.sleep(1)
+tap(r"^Compartir PDF$")
+time.sleep(6)
+shot("compartir")
+check(APP not in top(), f"se abrió el menú de compartir: {top()[-90:]}")
+back()
+before = pid()
+tap(r"^Plano$")
+tap(r"^Ver realista en 3D$")
+time.sleep(12)
+shot("realista")
+check(pid() == before and APP in top(), "el 3D realista abre sin cerrar la app")
+back()
+wait(r"^Plano$")
+
+crash = adb("logcat", "-b", "crash", "-d", check=False)
+check(APP not in crash, "ningún cierre inesperado en toda la prueba")
+if APP in crash:
+    print(crash[-4000:])
 
 print("\n" + ("TODO BIEN" if not wrong else "FALLÓ: " + "; ".join(wrong)))
 sys.exit(1 if wrong else 0)

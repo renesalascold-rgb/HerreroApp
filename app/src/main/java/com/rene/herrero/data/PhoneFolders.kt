@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.MediaStore
+import android.util.Log
 import androidx.annotation.RequiresApi
 import java.io.File
 
@@ -25,26 +26,26 @@ class PhoneFolders(context: Context) : BackupFolders {
 
     override val automatic: BackupFolder? = if (Build.VERSION.SDK_INT >= 29) DocumentsFolder(files) else null
 
-    override fun leftBehind(): Boolean = runCatching { File(documents, NAME).isDirectory }.getOrDefault(false)
+    override fun leftBehind(): Boolean = previous() != null
 
-    override fun read(picked: String): List<String> = runCatching {
+    override fun read(picked: String): List<String> = attempt("leer la carpeta") {
         val here = children(root(Uri.parse(picked)))
         // Si señalaron Documentos en vez de HerreroApp, también se busca adentro
         val inside = here.filter { it.isFolder && it.name.equals(NAME, ignoreCase = true) }.flatMap { children(it.uri) }
         (here + inside).filter { !it.isFolder && (it.name.endsWith(".json", ignoreCase = true) || it.type == JSON) && it.size < 64_000_000 }
             .sortedByDescending { it.modified }.take(200)
-            .mapNotNull { doc -> runCatching { files.openInputStream(doc.uri)?.use { it.bufferedReader().readText() } }.getOrNull() }
-    }.getOrDefault(emptyList())
+            .mapNotNull { doc -> attempt("leer ${doc.name}") { files.openInputStream(doc.uri)!!.use { it.bufferedReader().readText() } } }
+    }.orEmpty()
 
-    override fun keep(picked: String): String? = runCatching {
+    override fun keep(picked: String): String? = attempt("usar la carpeta") {
         val tree = Uri.parse(picked)
         files.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         val root = root(tree)
         val own = path(root).lastOrNull().equals(NAME, ignoreCase = true)
         val folder = if (own) root else children(root).firstOrNull { it.isFolder && it.name.equals(NAME, ignoreCase = true) }?.uri
             ?: DocumentsContract.createDocument(files, root, Document.MIME_TYPE_DIR, NAME)
-        folder?.toString()
-    }.getOrNull()
+        folder!!.toString()
+    }
 
     override fun open(kept: String): BackupFolder? = runCatching { PickedFolder(files, Uri.parse(kept)) }.getOrNull()
 
@@ -79,29 +80,29 @@ class PhoneFolders(context: Context) : BackupFolders {
         private const val JSON = "application/json"
         private const val STORAGE = "com.android.externalstorage.documents"
 
+        /** La carpeta de las copias que ya existe en el teléfono, vista desde la raíz; null si no hay. */
         @Suppress("DEPRECATION") // sigue siendo la forma de saber si una carpeta existe sin pedir permisos
-        private val documents: File get() = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+        private fun previous(): String? = runCatching {
+            val root = Environment.getExternalStorageDirectory()
+            listOf("${Environment.DIRECTORY_DOCUMENTS}/$NAME", NAME).firstOrNull { File(root, it).isDirectory }
+        }.getOrNull()
 
         /** Dónde abrir el selector de Android: en la carpeta de las copias si existe, o en Documentos. */
-        fun start(): Uri = DocumentsContract.buildDocumentUri(
-            STORAGE,
-            when {
-                File(documents, NAME).isDirectory -> "primary:${Environment.DIRECTORY_DOCUMENTS}/$NAME"
-                documents.isDirectory -> "primary:${Environment.DIRECTORY_DOCUMENTS}"
-                else -> "primary:"
-            },
-        )
+        fun start(): Uri = DocumentsContract.buildDocumentUri(STORAGE, "primary:" + (previous() ?: Environment.DIRECTORY_DOCUMENTS))
 
         /** "primary:Documents/HerreroApp" -> [Documents, HerreroApp] */
         private fun path(folder: Uri): List<String> = DocumentsContract.getDocumentId(folder).substringAfter(':').split('/').filter { it.isNotBlank() }
 
         /** Escribe y comprueba que haya quedado completo. */
-        private fun ContentResolver.put(uri: Uri, text: String): Boolean = runCatching {
+        private fun ContentResolver.put(uri: Uri, text: String): Boolean = attempt("escribir") {
             val bytes = text.toByteArray()
-            openOutputStream(uri, "wt")!!.use { it.write(bytes) }
+            openOutputStream(uri, "w")!!.use { it.write(bytes) }
             val size = openFileDescriptor(uri, "r")!!.use { it.statSize }
-            size < 0 || size == bytes.size.toLong()
-        }.getOrDefault(false)
+            check(size < 0 || size == bytes.size.toLong()) { "quedó de $size en vez de ${bytes.size}" }
+        } != null
+
+        /** Con el almacenamiento todo puede fallar (sin espacio, sin permiso, carpeta borrada): se anota y se sigue. */
+        private fun <T> attempt(what: String, action: () -> T): T? = runCatching(action).onFailure { Log.w(NAME, "Copias: no se pudo $what", it) }.getOrNull()
     }
 
     /** Documentos/HerreroApp por MediaStore. Solo ve los archivos que creó esta instalación. */
@@ -109,7 +110,7 @@ class PhoneFolders(context: Context) : BackupFolders {
     private class DocumentsFolder(private val files: ContentResolver) : BackupFolder {
         override val label = "Documentos/$NAME"
 
-        override fun create(name: String, text: String): String? = runCatching {
+        override fun create(name: String, text: String): String? = attempt("crear $name") {
             val about = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, JSON)
@@ -117,9 +118,7 @@ class PhoneFolders(context: Context) : BackupFolders {
             }
             val uri = files.insert(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), about)!!
             if (files.put(uri, text)) uri.toString() else { files.delete(uri, null, null); null }
-        }.getOrNull()
-
-        override fun overwrite(address: String, text: String) = exists(address) && files.put(Uri.parse(address), text)
+        }
 
         /** La consulta no encuentra lo que está en la papelera, aunque todavía se pueda abrir. */
         override fun exists(address: String): Boolean = runCatching {
@@ -128,7 +127,7 @@ class PhoneFolders(context: Context) : BackupFolders {
                 files.openFileDescriptor(uri, "r")!!.use { it.statSize } > 0
         }.getOrDefault(false)
 
-        override fun delete(address: String) { runCatching { files.delete(Uri.parse(address), null, null) } }
+        override fun delete(address: String) { attempt("borrar una copia vieja") { files.delete(Uri.parse(address), null, null) } }
     }
 
     /** Una carpeta que la persona señaló en el selector de Android. */
@@ -145,17 +144,15 @@ class PhoneFolders(context: Context) : BackupFolders {
             }.joinToString("/")
         }
 
-        override fun create(name: String, text: String): String? = runCatching {
+        override fun create(name: String, text: String): String? = attempt("crear $name") {
             val uri = DocumentsContract.createDocument(files, folder, JSON, name)!!
             if (files.put(uri, text)) uri.toString() else { delete(uri.toString()); null }
-        }.getOrNull()
-
-        override fun overwrite(address: String, text: String) = exists(address) && files.put(Uri.parse(address), text)
+        }
 
         override fun exists(address: String): Boolean = runCatching {
             files.openFileDescriptor(Uri.parse(address), "r")!!.use { it.statSize } != 0L
         }.getOrDefault(false)
 
-        override fun delete(address: String) { runCatching { DocumentsContract.deleteDocument(files, Uri.parse(address)) } }
+        override fun delete(address: String) { attempt("borrar una copia vieja") { DocumentsContract.deleteDocument(files, Uri.parse(address)) } }
     }
 }

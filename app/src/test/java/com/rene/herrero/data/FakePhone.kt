@@ -8,7 +8,7 @@ import java.nio.file.Files
  * desinstalar, pero la app reinstalada no puede leerlo ni cambiarlo hasta que la persona señala la carpeta.
  */
 internal class FakePhone(private val android: Int = 34) {
-    class Doc(val folder: String, var name: String, var text: String, val owner: Int)
+    class Doc(val folder: String, val name: String, var text: String, val owner: Int)
 
     val docs = linkedMapOf<String, Doc>()
     /** Ya no cabe nada más. */
@@ -46,12 +46,6 @@ internal class FakePhone(private val android: Int = 34) {
             val free = generateSequence(0) { it + 1 }.map { if (it == 0) name else name.replace(".json", " ($it).json") }.first { it !in taken }
             writes++
             return "doc${++ids}".also { docs[it] = Doc(label, free, text, me) }
-        }
-        override fun overwrite(address: String, text: String): Boolean {
-            if (full) return false
-            (mine(address) ?: return false).text = text
-            writes++
-            return true
         }
         override fun exists(address: String) = mine(address) != null
         override fun delete(address: String) { if (mine(address) != null) docs.remove(address) }

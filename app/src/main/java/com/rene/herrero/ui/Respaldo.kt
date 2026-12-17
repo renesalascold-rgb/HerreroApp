@@ -38,7 +38,7 @@ import java.util.Locale
 /** El botón del selector de carpetas de Android, que cambia de nombre según la versión. */
 val pickerButton: String = when {
     Build.VERSION.SDK_INT >= 30 -> "«Usar esta carpeta»"
-    Build.VERSION.SDK_INT == 29 -> "«Permitir acceso»"
+    Build.VERSION.SDK_INT == 29 -> "«Permitir el acceso»"
     else -> "«Seleccionar»"
 }
 

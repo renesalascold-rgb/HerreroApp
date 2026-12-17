@@ -21,8 +21,6 @@ interface BackupFolder {
     val label: String
     /** Crea un archivo y regresa su dirección; null si no quedó completo. */
     fun create(name: String, text: String): String?
-    /** Cambia lo que dice un archivo; falso si ya no está o no quedó completo. */
-    fun overwrite(address: String, text: String): Boolean
     fun exists(address: String): Boolean
     fun delete(address: String)
 }
@@ -55,9 +53,12 @@ object NoFolders : BackupFolders {
 /**
  * Copia automática fuera de la app, para que desinstalarla no borre nada.
  *
- * Al desinstalar, Android borra los archivos internos pero no los de Documentos. Cada cambio se copia ahí solo, en un
- * archivo por día ("HerreroApp 2026-12-17.json", con el mismo formato de «Guardar copia»), y se conservan los de los
- * últimos siete días con cambios.
+ * Al desinstalar, Android borra los archivos internos pero no los de Documentos. Cada cambio se copia ahí solo, con el
+ * mismo formato de «Guardar copia». Queda un archivo por día y se conservan los de los últimos siete días con cambios.
+ *
+ * Un archivo nunca se reescribe: se hace uno nuevo y luego se borra el anterior. Así siempre hay una copia completa,
+ * aunque el teléfono se apague a la mitad, y al recuperar nunca se lee contenido viejo (Android puede tener en memoria
+ * lo que decía antes un archivo que se reescribió).
  *
  * Al reinstalar, Android no deja leer esos archivos hasta que la persona señala la carpeta. Entonces [join] junta las
  * copias: de cada instalación usa la última, y de cada proyecto, la versión más nueva.
@@ -151,29 +152,24 @@ class Backup internal constructor(
         if (last != null && fresh == print && folder.exists(last.address)) return publish()
 
         val t = now()
-        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(t))
-        val text = sign(body.put("exportedAt", t)).toString()
-        if (last != null && last.day == day && folder.overwrite(last.address, text)) {
-            // El archivo de hoy quedó al día
-        } else {
-            val address = folder.create("HerreroApp $day.json", text)
-            if (address == null) {
-                if (kept == null || folders.automatic == null) return publish(failed = true)
-                // La carpeta elegida ya no está (la borraron, sacaron la tarjeta): se vuelve a la de siempre
-                kept = null
-                copies = emptyList()
-                pending.compareAndSet(null, content)
-                return copy()
-            }
-            copies = copies.filter { it.day != day } + Copy(address, day)
+        val (day, hour) = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(Date(t)).split(' ')
+        val address = folder.create("HerreroApp $day $hour.json", sign(body.put("exportedAt", t)).toString())
+        if (address == null) {
+            if (kept == null || folders.automatic == null) return publish(failed = true)
+            // La carpeta elegida ya no está (la borraron, sacaron la tarjeta): se vuelve a la de siempre
+            kept = null
+            copies = emptyList()
+            pending.compareAndSet(null, content)
+            return copy()
         }
-        while (copies.size > KEEP) {
-            folder.delete(copies.first().address)
-            copies = copies.drop(1)
-        }
+        // Ya hay una copia completa: ahora sí se borra la de hace rato, y las de hace muchos días
+        val days = copies.filter { it.day != day }.takeLast(KEEP - 1) + Copy(address, day)
+        val old = copies - days.toSet()
+        copies = days
         print = fresh
         at = t
         remember()
+        old.forEach { folder.delete(it.address) }
         publish()
     }
 

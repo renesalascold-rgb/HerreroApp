@@ -42,4 +42,9 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 python3 -m venv "$HOME/venv" && "$HOME/venv/bin/pip" install -q pillow
-"$HOME/venv/bin/python" "$(dirname "$0")/telefono.py" "$API" "$APK" "$OUT"
+R=0
+"$HOME/venv/bin/python" "$(dirname "$0")/telefono.py" "$API" "$APK" "$OUT" || R=$?
+# El PDF de verdad, para verlo
+adb root > /dev/null 2>&1 && sleep 4 && adb wait-for-device
+for F in $(adb shell 'ls /data/data/com.rene.herrero/cache/shared/*.pdf 2>/dev/null | tr " " "?"' | tr -d '\r'); do adb exec-out "cat $F" > "$OUT/plano.pdf"; done
+exit $R
