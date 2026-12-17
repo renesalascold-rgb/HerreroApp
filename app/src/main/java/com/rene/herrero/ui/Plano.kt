@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -26,14 +25,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import com.rene.herrero.model.Box as Box3
 import com.rene.herrero.model.Design
 import com.rene.herrero.model.Profile
@@ -164,10 +161,7 @@ fun PhotoPlan(photo: Int?, design: Design, profileOf: (String) -> Profile, showP
             }
         }
         if (k > 0f && photo != null) {
-            Image(
-                painterResource(photo), contentDescription = description, contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = k }.background(Color.Transparent),
-            )
+            Photo(photo, Modifier.fillMaxSize().graphicsLayer { alpha = k }, description, contentScale = ContentScale.Fit)
         }
     }
 }

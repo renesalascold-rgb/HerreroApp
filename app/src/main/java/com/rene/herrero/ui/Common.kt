@@ -2,7 +2,6 @@ package com.rene.herrero.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,10 +56,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -390,12 +387,6 @@ fun Progress(done: Int, total: Int, modifier: Modifier = Modifier) {
 }
 
 // ------------------------------------------------------------------ Imágenes
-
-/** Foto que llena su espacio. [description] vacía = decorativa. */
-@Composable
-fun Photo(res: Int, modifier: Modifier = Modifier, description: String? = null, alignment: Alignment = Alignment.Center) {
-    Image(painterResource(res), contentDescription = description, contentScale = ContentScale.Crop, alignment = alignment, modifier = modifier)
-}
 
 /** El diseño dibujado en 3D, sin cotas. [onTile] lo dibuja siempre claro, para ir junto a las fotos. */
 @Composable

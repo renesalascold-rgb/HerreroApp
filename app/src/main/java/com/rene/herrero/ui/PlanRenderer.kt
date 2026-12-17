@@ -269,8 +269,8 @@ object PlanRenderer {
     /** Cámara de inicio: la misma de las fotos del catálogo. */
     private val HOME = Camera()
 
-    private const val AMBIENT = 0.66
-    private const val DIFFUSE = 0.42
+    private const val AMBIENT = 0.70
+    private const val DIFFUSE = 0.38
 
     private fun darker(c: Int) = shade(withAlpha(c, 0xFF), 0.5)
 
@@ -358,8 +358,8 @@ object PlanRenderer {
         val rects = ArrayList<FloatArray>(all.size)
         val tmp = DoubleArray(3)
         val sx = DoubleArray(8); val syy = DoubleArray(8)
-        // Luz: desde arriba, un poco a la izquierda y hacia el observador
-        val lu = -0.35; val lv = 0.8; val ld = -0.48
+        // Luz: desde arriba a la izquierda y hacia el observador, como en las fotos: puertas y cajones quedan claros
+        val lu = -0.45; val lv = 0.72; val ld = -0.53
         for (it in all) {
             val faceList = ArrayList<Face>(3)
             byItem += faceList

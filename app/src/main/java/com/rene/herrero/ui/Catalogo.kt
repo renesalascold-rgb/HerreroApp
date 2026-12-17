@@ -76,12 +76,12 @@ private class Preview(val t: FurnitureTemplate, val design: Design, val size: Bo
 @Composable
 fun TemplatesScreen(store: AppStore, startWithPhotos: Boolean = true, onPick: (String) -> Unit) {
     val profileOf = { id: String -> store.profile(id) }
-    val previews = remember {
-        Templates.all.associate { t ->
-            val g = t.generate(t.defaults(), store.profile(t.defaultProfileId))
-            val d = Design("preview_${t.id}", t.name, g.members, g.panels, hardware = g.hardware)
-            t.id to Preview(t, d, d.bounds(profileOf))
-        }
+    // Cada mueble se arma la primera vez que se asoma, no los 60 al entrar
+    val previews = remember { HashMap<String, Preview>() }
+    fun preview(t: FurnitureTemplate) = previews.getOrPut(t.id) {
+        val g = t.generate(t.defaults(), store.profile(t.defaultProfileId))
+        val d = Design("preview_${t.id}", t.name, g.members, g.panels, hardware = g.hardware)
+        Preview(t, d, d.bounds(profileOf))
     }
     val categories = remember { listOf(ALL) + Templates.all.groupBy { it.category }.entries.sortedByDescending { it.value.size }.map { it.key } }
     var category by rememberSaveable { mutableStateOf(ALL) }
@@ -130,7 +130,7 @@ fun TemplatesScreen(store: AppStore, startWithPhotos: Boolean = true, onPick: (S
                     }
                 }
             }
-            items(found, key = { it.id }) { t -> CatalogTile(previews.getValue(t.id), photos, profileOf) { onPick(t.id) } }
+            items(found, key = { it.id }) { t -> CatalogTile(preview(t), photos, profileOf) { onPick(t.id) } }
         }
     }
 }
@@ -146,8 +146,8 @@ private fun CatalogTile(p: Preview, photos: Boolean, profileOf: (String) -> Prof
             }
             val moves = p.t.params.any { it.motion }
             val wheels = p.design.hardware.any { it.type.name.startsWith("RODAJA") }
-            if (moves) Tag("Se mueve", Modifier.align(Alignment.TopStart).padding(8.dp), HIcons.Motion)
-            else if (wheels) Tag("Con ruedas", Modifier.align(Alignment.TopStart).padding(8.dp), HIcons.Wheel)
+            if (moves) Tag("Se mueve", Modifier.align(Alignment.BottomStart).padding(8.dp), HIcons.Motion)
+            else if (wheels) Tag("Con ruedas", Modifier.align(Alignment.BottomStart).padding(8.dp), HIcons.Wheel)
         }
         Text(p.t.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, end = 4.dp))
         if (p.size != null) {

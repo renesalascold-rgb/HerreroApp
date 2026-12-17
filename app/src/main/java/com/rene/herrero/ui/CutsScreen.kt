@@ -126,8 +126,8 @@ fun CutsTab(store: AppStore, design: Design, onPrices: () -> Unit, onSavePdf: ()
                 MetricRow(
                     listOf(
                         "${report.barsToBuy}" to (if (report.barsToBuy == 1) "tubo" else "tubos"),
-                        "${sheets.sumOf { it.sheets.size }}" to "hojas de tablero",
-                        "${report.joints}" to "uniones a soldar",
+                        sheets.sumOf { it.sheets.size }.let { "$it" to if (it == 1) "hoja de tablero" else "hojas de tablero" },
+                        "${report.joints}" to if (report.joints == 1) "unión a soldar" else "uniones a soldar",
                     ),
                 )
                 Spacer(Modifier.height(10.dp))

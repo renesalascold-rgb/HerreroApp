@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
@@ -80,7 +81,7 @@ class Capturas {
             }
         }
         val vm = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
-        CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry, LocalViewModelStoreOwner provides vm) { content() }
+        CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry, LocalViewModelStoreOwner provides vm, LocalInspectionMode provides true) { content() }
     }
 
     private fun shot(name: String, mode: ThemeMode = ThemeMode.LIGHT, content: @Composable () -> Unit) =
