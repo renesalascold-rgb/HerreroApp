@@ -41,7 +41,7 @@ import java.io.File
  */
 class Capturas {
     @get:Rule
-    val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_6, theme = "android:Theme.Material.NoActionBar", maxPercentDifference = 100.0)
+    val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_6, theme = "android:Theme.Material.NoActionBar", maxPercentDifference = 100.0, useDeviceResolution = true)
 
     private lateinit var store: AppStore
 
