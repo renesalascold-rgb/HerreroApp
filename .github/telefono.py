@@ -17,6 +17,7 @@ API, APK, OUT = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 APP = "com.rene.herrero"
 FOLDER = "/sdcard/Documents/HerreroApp"
 shots = 0
+wrong = []
 
 
 def adb(*args, text=True, check=True, timeout=90):
@@ -127,8 +128,8 @@ def wait_copy(test, what, seconds=25):
 def check(ok, text):
     print(("  bien  " if ok else "  MAL   ") + text)
     if not ok:
+        wrong.append(text)
         shot("mal")
-        raise AssertionError(text)
 
 
 def step(text):
@@ -257,4 +258,5 @@ launch()
 wait(r"^Empieza otro mueble$")
 check(find(r"Quedaron proyectos|siguen aquí") is None, "no insiste")
 
-print("\nTODO BIEN")
+print("\n" + ("TODO BIEN" if not wrong else "FALLÓ: " + "; ".join(wrong)))
+sys.exit(1 if wrong else 0)

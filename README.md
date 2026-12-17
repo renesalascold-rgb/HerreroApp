@@ -15,6 +15,12 @@ App Android para diseñar muebles de herrería minimalista y hacerlos tú mismo.
 - **Guía de soldadura** y asistente para saber a cuánto poner la soldadora.
 - **Ver en 3D realista** y, en teléfonos con ARCore, en tu cuarto a tamaño real.
 
+## Tus proyectos no se borran con la app
+
+Cada cambio se copia solo a la carpeta `Documentos/HerreroApp` del teléfono: un archivo por día con todos los proyectos, precios y perfiles, y se conservan los de los últimos siete días con cambios. Esa carpeta se queda aunque se borre la app. Al instalarla otra vez, la app la encuentra y ofrece **Recuperar mis proyectos**; Android pide señalar la carpeta esa única vez.
+
+En Android 8 y 9 la carpeta se elige al principio, porque esas versiones no dejan usar Documentos sin permiso. Desde **Ajustes, Respaldo** se puede cambiar de carpeta, recuperar, o guardar un archivo para pasar todo a otro celular.
+
 ## Instalar y actualizar
 
 Cada push a `main` compila la app y publica una versión nueva en **Releases** (`v1.0.N`) con el archivo `HerreroApp.apk`.
@@ -26,7 +32,7 @@ Sin esos secretos el APK se compila con llave de prueba y no se publica versión
 
 ## Cómo está hecha
 
-Kotlin y Jetpack Compose (Material 3), con SceneView para el 3D realista. Los datos se guardan en archivos JSON dentro de la app.
+Kotlin y Jetpack Compose (Material 3), con SceneView para el 3D realista. Los datos se guardan en archivos JSON dentro de la app y `data/Backup.kt` los copia a la carpeta del teléfono.
 
 | Carpeta | Qué hay |
 |---|---|
@@ -37,5 +43,6 @@ Kotlin y Jetpack Compose (Material 3), con SceneView para el 3D realista. Los da
 | `art` | Ícono de la tienda y cómo se hicieron las [fotos](art/FOTOS.md). |
 
 El flujo de GitHub Actions corre las pruebas y toma una captura de cada pantalla, que queda en la rama `capturas`. Sirve para revisar cambios sin emulador.
+Al lanzarlo a mano también usa la app en teléfonos simulados (Android 9, 10 y 14): hace un mueble, borra la app, la reinstala y recupera el proyecto ([telefono.py](.github/telefono.py)).
 
 Letras: [Barlow y Barlow Condensed](art/OFL-Barlow.txt), con licencia OFL. Las fotos están generadas con IA.
